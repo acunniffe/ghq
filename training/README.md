@@ -1,10 +1,15 @@
 # GHQ neural prototype
 
 This is an experimental policy/value bot with a working training and evaluation
-pipeline. The website continues to use `ghq-cpu-4`. A small training run proves
-that the pipeline works; it does **not** establish that the checkpoint is stronger.
+pipeline. The website plays the [Gen 3 bots](../docs/play-ghq.md#play-the-gen-3-bots)
+and uses [public/search.py](../public/search.py) for analysis.
+A small run checks the training pipeline. Measuring strength takes separate matches.
 
 ## Design
+
+For local matches between Python bots or two checkpoints, see
+[play-ghq](../docs/play-ghq.md). Its optional replays load through
+`ghqnet.data.read_replay` and can be passed to `ghqnet.train.fit`.
 
 | Component | Implementation |
 | --- | --- |

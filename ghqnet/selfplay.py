@@ -8,7 +8,7 @@ from copy import deepcopy
 from .data import Sample, label_game
 from .mcts import MCTS
 from .rules import e, cpu, copy_board
-from .value_targets import PROVENANCE_VERSION, validate_value_provenance
+from .value_targets import PROVENANCE_VERSION, neural_search_settings, validate_value_provenance
 
 
 def _value_provenance(*, teacher, opponent, learner_color, model_id, opponent_model_id,
@@ -20,12 +20,9 @@ def _value_provenance(*, teacher, opponent, learner_color, model_id, opponent_mo
                              "beam_width": teacher_beam_width, "multi_pv": 1}}
 
     def neural_player(identifier, tree, is_opponent=False):
-        return {"model_id": identifier or "", "search": {
-            "kind": "neural", "simulations": tree.simulations, "cpuct": tree.cpuct,
-            "max_nodes": tree.max_nodes, "max_depth": tree.max_depth,
-            "root_noise": bool(add_noise and not is_opponent), "dirichlet_alpha": 0.3,
-            "noise_fraction": 0.25, "temperature_turns": 0 if is_opponent else temperature_turns,
-            "temperature": 1.0, "late_temperature": 0.0}}
+        return {"model_id": identifier or "", "search": neural_search_settings(
+            tree, add_noise=add_noise and not is_opponent,
+            temperature_turns=0 if is_opponent else temperature_turns)}
 
     if teacher:
         players = {"RED": deepcopy(cpu_player), "BLUE": deepcopy(cpu_player)}
@@ -67,13 +64,17 @@ class _MeasuredEvaluator:
             self.seconds += time.perf_counter() - started
 
 
-def random_opening(seed, turns=0):
+def random_opening(seed, turns=0, *, stable_order=False):
     board = e.BaseBoard()
     rng = random.Random(seed)
     completed = 0
     while completed < turns and cpu._terminal(board) is None:
         player = board.turn
         moves = list(board.generate_legal_moves())
+        if stable_order:
+            # Free captures can arrive in set order. Preserve the original
+            # sampling order for existing experiments unless opted in.
+            moves.sort(key=lambda move: move.uci())
         active = [move for move in moves if move.name != "Skip"]
         board.push(rng.choice(active or moves))
         completed += board.turn != player

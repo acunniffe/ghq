@@ -1,0 +1,15 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["source", "strategy"],
+  "properties": {
+    "source": {
+      "type": "string",
+      "description": "Complete source of one standalone Python policy file, without Markdown fences."
+    },
+    "strategy": {
+      "type": "string",
+      "description": "Explain the strategy, evidence for the change, expected effect and any risks."
+    }
+  }
+}

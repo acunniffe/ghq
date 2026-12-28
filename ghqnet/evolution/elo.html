@@ -1,0 +1,381 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>GHQ · Policy ratings</title>
+<style>
+:root{--ink:#172e2c;--muted:#536965;--rule:#dbe3dd;--jade:#007657;--sea:#e4f4ed;--blue:#5058bd;--red:#ad472d;--paper:#f4f6f1;--mono:ui-monospace,"SF Mono",Menlo,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+main,.bar{max-width:1360px;margin:auto;padding:0 4%}
+header{background:#122f2b;color:#fff}
+.bar,.heading,.line,.brand,.legend,.tabs,.metric,.key{display:flex;align-items:center;gap:12px}
+.bar{height:58px;justify-content:space-between}
+.brand{letter-spacing:.15em;font-weight:800;font-size:17px}
+.brand svg{width:24px;height:24px}
+#run{font:12px var(--mono);color:#c6dbd5;letter-spacing:0;border-left:1px solid #52706b;padding-left:14px}
+#mode{color:#d4e4de;font-size:12px}
+#mode:before{display:inline-block;content:"";width:7px;height:7px;border-radius:50%;background:#b6c9c3;margin:0 8px 1px 0}
+#mode.fresh:before{background:#80edb2;box-shadow:0 0 0 4px #234c3e}
+#mode.failed:before{background:#eda377}
+.heading{justify-content:space-between;margin:28px 0 20px;flex-wrap:wrap}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(27px,3vw,38px);letter-spacing:-.045em;line-height:1.2;font-weight:665}
+h2{font-size:20px;letter-spacing:-.025em;font-weight:650}
+h3{font-size:15px;font-weight:630}
+small,.sub{color:var(--muted);font-size:12px}
+.sub{margin-top:4px;font-size:13px}
+button{cursor:pointer;background:none;border:none;font:inherit;color:inherit;padding:0}
+button:focus-visible,summary:focus-visible,#trace:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+#guide{font-weight:560;font-size:13px;background:white;border:1px solid var(--rule);border-radius:20px;padding:8px 15px}
+#guide:hover,.tabs button:hover{color:var(--jade);border-color:var(--jade)}
+section,.stats{border:1px solid var(--rule);border-radius:15px;background:#fff;margin-bottom:18px;box-shadow:0 1px 3px #15291d05}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);overflow:hidden}
+.stat{padding:17px 22px;position:relative}
+.stat+.stat:before{content:"";position:absolute;left:0;top:20%;width:1px;height:60%;background:var(--rule)}
+.stat small:first-child{display:block;font-weight:650;font-size:11px;text-transform:uppercase;letter-spacing:.08em}
+.metric{margin:4px 0 1px;font-size:29px;font-weight:620;letter-spacing:-.03em;line-height:1.3;gap:9px}
+.metric span{font-size:17px;letter-spacing:0;color:var(--muted);font-weight:480}
+.metric em{font:600 12px var(--mono);padding:3px 6px;border-radius:5px;letter-spacing:0;background:#eff3ef}
+.metric em.up{background:var(--sea)}
+.up{color:var(--jade)}
+.down{color:var(--red)}
+section{padding:21px 23px}
+.line{justify-content:space-between;flex-wrap:wrap}
+.legend,.key{font-size:12px;color:var(--muted);gap:16px;flex-wrap:wrap}
+.key{gap:6px}
+.key i{width:16px;display:inline-block;border-top:3px solid var(--jade);border-radius:1px}
+.key i.alt{border-color:var(--blue);border-width:2px;border-top-style:dashed}
+.key i.dim{border-color:#bccac4;border-width:2px}
+.pair{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:28px;margin-top:18px}
+.pair>div{min-width:0}
+.plot{position:relative}
+.plot svg{width:100%;display:block;overflow:visible}
+.plot text{font:11px var(--mono);fill:#60726d}
+.plot .rating{font-weight:bold;fill:var(--jade)}
+.plot .focus{fill:var(--ink);font-weight:bold}
+.plot .minor{font:10px var(--mono);letter-spacing:.05em}
+.plot .hit{cursor:pointer}
+.tablebox{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:13px;text-align:right;white-space:nowrap}
+th{color:var(--muted);font-size:11px;font-weight:580;padding:8px 8px;background:#f5f7f4}
+td{padding:9px 8px;border-bottom:1px solid #e6ece7;font:12px var(--mono)}
+th:first-child,td:first-child{text-align:left;padding-left:12px}
+tr:last-child td{border-bottom:0}
+tbody tr{cursor:pointer}
+tr.current td{background:var(--sea)}
+tbody tr:hover td{background:#ecf6f1}
+td strong{font-weight:680}
+td button,#lineage button{font-weight:670;text-decoration:underline;text-decoration-color:#b0c8bc;text-underline-offset:3px}
+#lineage button{color:var(--jade)}
+#history td{padding-top:12px;padding-bottom:12px}
+#history th:nth-child(2),#history td:nth-child(2){text-align:left}
+#history td:nth-child(2){color:var(--muted)}
+.caption{color:var(--muted);font-size:12px;line-height:1.55;margin-top:12px}
+.tabs{gap:5px;flex-wrap:wrap}
+.tabs button{border:1px solid var(--rule);border-radius:7px;padding:6px 10px;font:12px var(--mono);font-weight:560}
+.tabs button[aria-pressed=true]{background:var(--ink);color:white;border-color:var(--ink)}
+#selection{font-weight:650;font-family:var(--mono);color:var(--jade)}
+#trace{margin:6px 0 3px;touch-action:pan-y;cursor:crosshair}
+#inspect{min-height:44px;padding:10px 12px;border-radius:9px;background:#f3f7f4;color:#405650;font-size:13px}
+#inspect strong{color:var(--ink)}
+#inspect .up,#inspect .down{font-weight:650}
+#bots td{padding-top:8px;padding-bottom:8px}
+#bots td:nth-child(2){color:var(--muted);font-size:11px}
+#bots td:first-child{font-weight:650}
+#bots .current td:first-child{box-shadow:inset 3px 0 var(--jade)}
+#bots .current td button{color:var(--jade)}
+#tests h3{margin:0 0 8px}
+#tests #roleHeading{margin-top:22px}
+#tests tr:not([data-bot]){cursor:default}
+#tests li{padding-bottom:5px}
+#assignments{padding-left:1.3em;margin-bottom:0}
+#decision{font-weight:550;color:var(--ink)}
+footer{margin:20px 0 38px;font-size:12px;color:var(--muted)}
+details{max-width:90ch}
+summary{font-size:13px;cursor:pointer;color:var(--ink);font-weight:600}
+details p{margin-top:10px}
+.empty{color:var(--muted);font-size:13px;padding:36px 12px;text-align:center}
+@media(max-width:1050px){.pair{grid-template-columns:1fr 1fr;gap:16px}main,.bar{padding:0 2%}section{padding:18px 16px}td,th{padding-left:5px;padding-right:5px}.stat{padding:15px}}
+@media(max-width:920px){.pair{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,1fr)}.stat:nth-child(3):before{display:none}.stat:nth-child(n+3){border-top:1px solid var(--rule)}.plot{max-width:690px;margin:auto}.stat{padding:13px 16px}.heading{margin:20px 0 16px}section{padding:17px}.metric{font-size:24px}main,.bar{padding:0 4%}}
+@media(max-width:540px){.bar{height:52px}#mode{font-size:11px}#guide{display:none}#run{padding-left:9px}.brand{gap:8px;font-size:15px;letter-spacing:.06em}.stat{padding:10px}.stat small,.stat small:first-child{font-size:10px}.metric{font-size:22px;gap:6px}.metric em{font-size:10px}section{padding:14px 11px}.pair{gap:8px}h2{font-size:18px}td{font-size:11px}td,th{padding-left:4px;padding-right:4px}th:first-child,td:first-child{padding-left:5px}.tabs button{padding:5px 8px}#bots td:nth-child(2),#bots th:nth-child(2){display:none}.legend{gap:10px}.sub{font-size:12px}.stats,section{margin-bottom:12px}#inspect{font-size:12px}}
+@media(max-width:350px){#history th,#history td{padding-left:2px;padding-right:2px}#history th{font-size:10px}}
+</style>
+</head>
+<body>
+<header><div class="bar">
+  <div class="brand"><svg viewBox="0 0 28 28" aria-hidden="true"><path fill="#93ecc4" d="M0 0h8v8H0zm10 10h8v8h-8zM20 0h8v8h-8zM0 20h8v8H0zm20 0h8v8h-8z"/><path fill="#fff" d="M10 0h8v8h-8zM0 10h8v8H0zm20 0h8v8h-8zM10 20h8v8h-8z"/></svg>GHQ <span id="run"></span></div>
+  <span id="mode"></span>
+</div></header>
+<main>
+<div class="heading"><div><h1>Policy ratings</h1><p class="sub" id="subtitle"></p></div><button id="guide">How Elo works ↘</button></div>
+<div class="stats" id="stats"></div>
+<section>
+  <div class="line"><h2>Across generations</h2>
+    <div class="legend"><span class="key"><i></i>Champion at close</span><span class="key"><i class="alt"></i>Revised field leader</span></div>
+  </div>
+  <div class="pair">
+    <div><div class="plot" id="overview"></div></div>
+    <div><div class="tablebox"><table id="history"><thead><tr><th>Gen</th><th>Challenger</th><th>W–D–L</th><th>Champion</th><th>Elo</th><th>Δ</th></tr></thead><tbody></tbody></table></div>
+    <p class="caption">Select a generation to explore its games. W–D–L shows the challenger's record against the incumbent. Unfinished games are excluded.</p>
+    <p class="caption" id="formatChange" hidden></p></div>
+  </div>
+</section>
+<section>
+  <div class="line"><div><h2 id="generation"></h2><p class="sub" id="stage"></p></div><div class="tabs" id="tabs" aria-label="Generation"></div></div>
+  <div class="pair">
+    <div>
+      <div class="line"><h3 id="selection"></h3><span class="key"><i class="dim"></i>Other bots</span></div>
+      <div class="plot" id="trace" tabindex="0" role="slider" aria-label="Inspect tournament game" aria-valuemin="0" aria-valuenow="0" aria-valuemax="0"></div><div id="inspect"></div>
+      <p class="caption" id="lineage"></p>
+    </div>
+    <div><div class="tablebox"><table id="bots"><thead><tr><th>Bot</th><th>Parent</th><th>Start</th><th>First</th><th>Revised</th><th>Rev. Δ</th><th>W–D–L</th></tr></thead><tbody></tbody></table></div>
+    <p class="caption">Select a bot to trace its games. The revision change covers the second tournament. Later tests and the title match are scored separately.</p></div>
+  </div>
+</section>
+<section id="tests" hidden>
+  <div class="line"><h2 id="testHeading"></h2><span class="sub" id="qualification"></span></div>
+  <div class="pair">
+    <div>
+      <h3>Against earlier opponents</h3>
+      <div class="tablebox"><table id="qualifiers"><thead><tr><th>Bot</th><th>Revised</th><th>Archive</th><th>Combined</th><th>Result</th></tr></thead><tbody></tbody></table></div>
+      <p class="caption" id="opponents"></p>
+      <p class="caption" id="ratingSteps"></p>
+      <p class="caption" id="reason"></p>
+      <p class="caption">Both scores count equally. Each must reach 50%, with at least 25% against every archive opponent and no forfeits.</p>
+    </div>
+    <div>
+      <h3>Held-out comparison</h3>
+      <div class="tablebox"><table id="checks"><thead><tr><th>Opponent</th><th id="finalist">Challenger</th><th>Incumbent</th></tr></thead><tbody></tbody></table></div>
+      <p class="caption" id="decision"></p>
+      <p class="caption" id="testRules"></p>
+      <h3 id="roleHeading">Independent strategies</h3>
+      <ul id="assignments" class="caption"></ul>
+    </div>
+  </div>
+</section>
+<footer><details id="method"><summary>How Elo works</summary>
+<p>The seed stays at 1,000. A new variant starts at 1,000. A revision starts at its first tournament finish, and unchanged policies keep their rating across generations, even if the bot number changes.</p>
+<p>Each rated game updates both opponents from their pregame ratings using K = 32 and a 400-point scale. Wins, including forfeits, score 1 and draws score ½. Unfinished games and identical-policy matches leave Elo unchanged. Games are processed in scheduled order. Live values can shift when an earlier game finishes.</p>
+<p>The chart records each champion at generation close. Its current rating may move when the same code plays again. Elo includes archive, held-out and title games. The trainer selects parents and champions by game results. Ratings estimate strength in this run and can vary with opponents, openings and the number of games.</p>
+</details></footer>
+</main>
+<script type="application/json" id="data">__GHQ_DATA__</script>
+<script>
+'use strict';
+const byId=id=>document.getElementById(id);
+let data=JSON.parse(byId('data').textContent), selected=data.selected, focus=null, inspected=null;
+const num=x=>Number(x).toLocaleString('en-US');
+const delta=x=>'<span class="'+(x>0?'up':x<0?'down':'')+'">'+(x>0?'+':'')+x+'</span>';
+const pad=n=>String(n).padStart(2,'0');
+const botName=s=>'Bot '+pad(Number(s.split('-')[1]));
+const genOf=s=>Number(s.split('/')[0].split('-')[1]);
+const label=s=>s==='seed'?'Seed':(s.startsWith('prior-')?'Prior G':'G')+genOf(s)+' / '+pad(Number(s.split('/')[2].split('-')[1]));
+const peak=stage=>Math.max(0,...Object.values(stage.bots).filter(r=>r.history.length).map(r=>r.elo))||null;
+const rec=(r,s)=>['wins','draws','losses'].map(k=>r[k]+(s?s[k]:0)).join('–');
+const latest=()=>data.generations[data.generations.length-1];
+function rows(g){
+  return Object.entries(g.initial.bots).map(([bot,a])=>{
+    const b=g.revised.bots[bot], second=b&&b.history.length?b:null;
+    return {bot,a,b:second,elo:second?second.elo:a.elo,history:a.history.concat(second?second.history:[])};
+  }).sort((a,b)=>b.elo-a.elo||a.bot.localeCompare(b.bot));
+}
+function frame(id,values,n,step,height){
+  const box=byId(id), w=Math.max(280,box.clientWidth),l=47,r=w-25,t=24,b=height-30;
+  const min=Math.floor((Math.min(1000,...values)-12)/step)*step, max=Math.ceil((Math.max(1000,...values)+12)/step)*step;
+  const x=i=>l+(r-l)*i/Math.max(1,n), y=v=>b-(b-t)*(v-min)/(max-min);
+  let img='<svg role="img" aria-label="'+(id==='overview'?'Elo at generation close':'Elo after each tournament game')+'" viewBox="0 0 '+w+' '+height+'">';
+  for(let v=min;v<=max;v+=step){
+    img+='<path stroke="'+(v===1000?'#9aada5':'#e5eae6')+'" d="M'+l+' '+y(v)+'H'+r+'"/><text x="'+(l-9)+'" y="'+(y(v)+4)+'" text-anchor="end">'+num(v)+'</text>';
+  }
+  const line=(vs,color,width,dash='')=>'<path d="'+vs.map(([i,v],j)=>(j?'L':'M')+x(i)+' '+y(v)).join(' ')+'" fill="none" stroke="'+color+'" stroke-linejoin="round" stroke-linecap="round" stroke-width="'+width+'" stroke-dasharray="'+dash+'"/>';
+  return {box,w,l,r,t,b,x,y,img,line};
+}
+function overview(){
+  const all=data.generations;
+  const champ=[[0,1000]], field=[];
+  all.forEach(g=>{if(g.champion)champ.push([g.number,g.champion.elo]);const p=peak(g.revised);if(p)field.push([g.number,p]);});
+  const height=Math.min(395,Math.max(209,all.length*36));
+  const {box,w,x,y,b,img,line}=frame('overview',champ.concat(field).map(a=>a[1]),all.length,100,height);
+  const band=Math.min(32,x(1)-x(0));
+  let s=img+'<rect x="'+(x(selected||all.length)-band/2)+'" y="8" width="'+band+'" height="'+(b-5)+'" rx="6" fill="#04795d" opacity=".06"/>';
+  all.forEach((g,i)=>{
+    if(g.engine&&g.engine.sha256!==all[i-1]?.engine?.sha256){
+      const at=x(g.number-0.5);
+      s+='<path d="M'+at+' 17 V'+b+'" stroke="#8c6a43" stroke-dasharray="3 4"><title>Engine boundary at G'+g.number+'</title></path>';
+    }
+  });
+  for(let i=0;i<=all.length;i++){
+    if(i&&i!==all.length&&i%Math.ceil(all.length/(w/40)))continue;
+    s+='<text x="'+x(i)+'" y="'+(b+21)+'" text-anchor="middle">'+(i?'G'+i:'Seed')+'</text>';
+  }
+  s+=line(field,'#5058bd',2,'5 5')+line(champ,'#007657',3);
+  for(const [i,v] of field)s+='<circle cx="'+x(i)+'" cy="'+y(v)+'" r="4" fill="#fff" stroke="#5058bd" stroke-width="2"><title>G'+i+' revised peak '+v+'</title></circle>';
+  for(const [i,v] of champ){
+    s+='<circle cx="'+x(i)+'" cy="'+y(v)+'" r="5" fill="#007657" stroke="white" stroke-width="2"/>';
+    const near=field.find(p=>p[0]===i);
+    if(i&&(all.length<w/42||i===champ.length-1))s+='<text class="rating" text-anchor="middle" x="'+x(i)+'" y="'+(y(v)+(near&&near[1]>v&&near[1]-v<60?20:-12))+'">'+num(v)+'</text>';
+  }
+  for(const g of all){
+    const title='G'+g.number+' · Champion '+(g.champion?label(g.champion.path)+' at '+num(g.champion.elo):'pending')+' · Revised leader '+(peak(g.revised)||'pending');
+    s+='<rect class="hit" data-gen="'+g.number+'" x="'+(x(g.number)-band/2)+'" y="0" width="'+band+'" height="'+height+'" fill="transparent"><title>'+title+'</title></rect>';
+  }
+  box.innerHTML=s+'</svg>';
+}
+function trace(g,current,list){
+  const games=g.initial.total*2/data.population, n=games*2;
+  const sequence=r=>[r.a.start,...r.history.map(m=>m.elo)].map((v,i)=>[i,v]);
+  const all=list.flatMap(a=>sequence(a).map(p=>p[1]));
+  const {box,w,x,y,b,t,img,line}=frame('trace',all,n,100,285);
+  let s=img+'<path d="M'+x(games)+' '+t+'V'+b+'" stroke="#7f918b" stroke-dasharray="3 4"/>';
+  for(const [i,title] of [[games/2,'FIRST'],[games*1.5,'REVISED']])s+='<text class="minor" text-anchor="middle" x="'+x(i)+'" y="12">'+title+'</text>';
+  const step=Math.max(1,Math.round(games/(w>430?3:2)));
+  for(const i of [...new Set([0,step,games-step,games,games+step,n-step,n])].sort((a,b)=>a-b)){
+    if(i!==games&&i!==0&&i!==n&&Math.abs(i-games)<step-1)continue;
+    s+='<text x="'+x(i)+'" y="'+(b+20)+'" text-anchor="middle">'+i+'</text>';
+  }
+  list.filter(r=>r.bot!==current.bot).forEach(r=>s+=line(sequence(r),'#c4d0cc',1.4));
+  const values=sequence(current);
+  s+=line(values,'#007657',3);
+  s+='<path id="cross" stroke="#007657" opacity=".45" stroke-dasharray="3 3"/><circle id="dot" r="5" fill="#007657" stroke="white" stroke-width="2"/>';
+  box.innerHTML=s+'</svg>';
+  box.setAttribute('aria-valuemax',values.length-1);
+  function inspect(i){
+    const point=values[i], game=current.history[i-1], before=values[i-1];
+    byId('cross').setAttribute('d','M'+x(i)+' '+t+'V'+b);
+    byId('dot').setAttribute('cx',x(i));byId('dot').setAttribute('cy',y(point[1]));
+    let text='<strong>Start · '+num(point[1])+' Elo</strong>';
+    if(game){
+      const result={wins:'Won',draws:'Drew',losses:'Lost',skipped:'Unrated'}[game.result];
+      text='Game '+i+' · '+result+' vs '+botName(game.opponent)+' · <strong>'+num(point[1])+' Elo</strong> '+delta(point[1]-before[1]);
+    }
+    byId('inspect').innerHTML=text;
+    if(game)byId('inspect').append(' · '+game.reason);
+    box.setAttribute('aria-valuenow',i);
+    box.setAttribute('aria-valuetext',byId('inspect').textContent);
+  }
+  const clamp=i=>Math.min(values.length-1,Math.max(0,i));
+  const show=i=>{inspected=i;inspect(i===null?values.length-1:clamp(i));};
+  show(inspected);
+  box.onpointerdown=box.onpointermove=ev=>{
+    const rect=box.getBoundingClientRect(),px=(ev.clientX-rect.left)*w/rect.width;
+    show(clamp(Math.round((px-x(0))/(x(1)-x(0)))));
+  };
+  box.onpointerleave=ev=>{if(ev.pointerType==='mouse')show(null);};
+  box.onkeydown=ev=>{
+    const i=Number(box.getAttribute('aria-valuenow'));
+    const next={ArrowLeft:i-1,ArrowDown:i-1,ArrowRight:i+1,ArrowUp:i+1,Home:0,End:values.length-1}[ev.key];
+    if(next!==undefined){ev.preventDefault();show(ev.key==='End'?null:clamp(next));}
+  };
+}
+function tests(g,list,active){
+ const section=byId('tests');
+ section.hidden=!g.rules;
+ if(!g.rules)return;
+ const {archive,holdout,rules,selection,qualification,challenge}=g;
+ const candidate=selection?.challenger;
+ const points=(r,opponent)=>{
+   const games=r?.history.filter(m=>!opponent||m.opponent===opponent)||[];
+   const score=games.reduce((v,m)=>v+(m.result==='wins'?1:m.result==='draws'?0.5:0),0);
+   return games.length?score+'/'+games.length:'—';
+ };
+ byId('testHeading').textContent='Generation '+pad(g.number)+' · Historical tests';
+ byId('qualification').textContent=selection?selection.eligible.length+' of '+data.population+' qualified':'Awaiting selection';
+ const ordered=[...list].sort((a,b)=>{
+   const x=qualification?.[a.bot],y=qualification?.[b.bot];
+   return x&&y?Number(y.eligible)-Number(x.eligible)||y.combined-x.combined:0;
+ });
+ byId('qualifiers').querySelector('tbody').innerHTML=ordered.map(({bot,b})=>{
+   const q=qualification?.[bot], parent=selection?.elites.includes(b?.path);
+   const outcome=!q?'Pending':parent?'Parent':q.eligible?'Passed':'Failed';
+   return '<tr data-bot="'+bot+'" class="'+(bot===active?.bot?'current':'')+'"><td><button>'+botName(bot)+'</button></td><td>'+points(b)+'</td><td>'+points(archive.bots[bot])+'</td><td>'+(q?(q.combined*100).toFixed(1)+'%':'—')+'</td><td class="'+(!q?'':q.eligible?'up':'down')+'">'+outcome+'</td></tr>';
+ }).join('');
+ const names=archive.opponents.map(k=>label(archive.bots[k].path)+' '+points(archive.bots[active?.bot],k));
+ byId('opponents').textContent=names.length&&active?botName(active.bot)+' vs '+names.join(' · '):'The archive is chosen after revisions are frozen.';
+ const steps=[['Revised',g.revised],['Archive',archive],['Held out',holdout],['Title',challenge]]
+   .filter(([,stage])=>stage.bots[active?.bot]?.history.length)
+   .map(([name,stage])=>name+' '+num(stage.bots[active.bot].elo));
+ byId('ratingSteps').textContent=steps.length>1?botName(active.bot)+' Elo · '+steps.join(' → '):'';
+ const reasons=qualification?.[active?.bot]?.reasons||[];
+ byId('reason').textContent=reasons.length?'Disqualified · '+reasons.join(', '):'';
+ byId('finalist').textContent=candidate?botName(candidate):'Challenger';
+ const pair=(name,stage,key)=>'<tr><td>'+name+'</td><td>'+points(stage.bots[candidate],key)+'</td><td>'+points(stage.bots.incumbent,key)+'</td></tr>';
+ byId('checks').querySelector('tbody').innerHTML=holdout.opponents.map(k=>pair(label(holdout.bots[k].path),holdout,k)).join('')
+   +(holdout.total?pair('<strong>Panel total</strong>',holdout):'')+pair('<strong>Head to head</strong>',challenge);
+ byId('decision').textContent=g.champion?.promoted?botName(candidate)+' won the title.':g.retained_because?.length?'Champion retained · '+g.retained_because.join(', '):'Defending champion · '+label(g.incumbent);
+ byId('testRules').textContent='A challenger needs '+rules.title_points+'/'+rules.title_games+' head to head, with no forfeits.'+(holdout.total?' Both finalists play identical openings. The challenger must match or beat the incumbent’s total and score at least 50% against each opponent.':'');
+ const items=byId('assignments');
+ items.replaceChildren();
+ for(const [bot,idea] of Object.entries(rules.explorers)){
+   const item=document.createElement('li'), title=document.createElement('strong');
+   const diff=g.diversity.revised?.[bot]??g.diversity.initial?.[bot];
+   title.textContent=botName(bot)+(diff!==undefined?' · minimum difference '+diff+'/6':'');
+   item.append(title,' · '+idea);items.append(item);
+ }
+}
+function render(){
+ const last=latest(), g=data.generations[(selected||last.number)-1], list=rows(g);
+ const best=rows(last).find(r=>r.history.length), champ=data.champion;
+ byId('run').textContent=data.run;
+ byId('mode').textContent=(data.live?'Live':'Snapshot')+' · '+new Date(data.updated).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+ byId('mode').className=data.live?'fresh':'';
+ byId('subtitle').textContent='Generation '+last.number+' of '+data.target+' · '+data.population+' policies · '+data.status+(g.engine?' · '+g.engine.version+' ('+g.engine.sha256.slice(0,8)+')':'');
+ const start=data.generations.find(g=>g.rules)?.number;
+ byId('formatChange').hidden=!(start>1);
+ if(start>1)byId('formatChange').textContent='From G'+start+', Elo includes extra games against earlier opponents. Compare the held-out scores and title matches when judging improvement.';
+ const stat=(label,value,note)=>'<div class="stat"><small>'+label+'</small><div class="metric">'+value+'</div><small>'+note+'</small></div>';
+ const stages=['initial','revised','archive','holdout','challenge'];
+ const sum=key=>stages.reduce((v,k)=>v+(last[k]?.[key]||0),0);
+ byId('stats').innerHTML=stat('Champion Elo',num(champ.elo)+'<em>'+delta(champ.elo-1000)+'</em>',label(champ.path).replace(' / ',' / Bot ')+' · vs seed')
+   +stat('Field leader',best?num(best.elo):'—',best?'G'+last.number+' / '+botName(best.bot):'Awaiting games')
+   +stat('Rated games',num(data.rated)+' <span>/ '+num(data.played)+'</span>',num(data.played-data.rated)+' excluded')
+   +stat('Generation '+pad(last.number),num(sum('played'))+' <span>/ '+num(sum('total'))+'</span>','Games recorded');
+ let prev=1000;
+ byId('history').querySelector('tbody').innerHTML=data.generations.map(a=>{
+  const c=a.champion, challenger=Object.keys(a.challenge.bots).find(b=>b!=='incumbent');
+  const row='<tr data-gen="'+a.number+'" class="'+(g.number===a.number?'current':'')+'"><td><button>G'+pad(a.number)+'</button></td><td>'+(challenger?botName(challenger):a.selection?'None':'Pending')+'</td><td>'+(challenger?rec(a.challenge.bots[challenger]):'—')+'</td><td>'+(c?label(c.path):'—')+'</td><td><strong>'+(c?num(c.elo):'—')+'</strong></td><td>'+(c?delta(c.elo-prev):'—')+'</td></tr>';
+  if(c)prev=c.elo;return row;
+ }).join('');
+ byId('tabs').innerHTML=data.generations.map(a=>'<button data-gen="'+a.number+'" aria-pressed="'+(g===a)+'">G'+pad(a.number)+'</button>').join('');
+ byId('generation').textContent='Generation '+pad(g.number);
+ const names={initial:'First',revised:'Revised',archive:'Archive',holdout:'Held out',challenge:'Challenge'};
+ byId('stage').textContent=stages.filter(k=>g[k]?.total).map(k=>names[k]+' '+g[k].played+'/'+g[k].total).join(' · ');
+ overview();
+ const active=list.find(r=>r.bot===focus)||list.find(r=>r.history.length)||list[0];
+ tests(g,list,active);
+ byId('bots').querySelector('tbody').innerHTML=list.map(r=>'<tr data-bot="'+r.bot+'" class="'+(active===r?'current':'')+'"><td><button>'+botName(r.bot)+'</button></td><td>'+label(r.a.parent)+'</td><td>'+r.a.start+'</td><td>'+(r.a.history.length?r.a.elo:'—')+'</td><td><strong>'+(r.b?r.b.elo:'—')+'</strong></td><td>'+(r.b?delta(r.b.elo-r.a.elo):'—')+'</td><td>'+rec(r.a,r.b)+'</td></tr>').join('');
+ if(!active){
+   byId('selection').textContent='Waiting for policies';
+   byId('trace').innerHTML='<div class="empty">Ratings will appear as policies qualify.</div>';
+   byId('inspect').textContent='No games yet';byId('lineage').textContent='';return;
+ }
+ byId('selection').textContent=botName(active.bot)+' · '+num(active.elo)+' Elo';
+ const parent=active.a.parent, ref=active.a.parent_elo;
+ const link=parent==='seed'?'Seed':'<button data-gen="'+genOf(parent)+'" data-bot="'+parent.split('/')[2]+'">'+label(parent).replace(' / ',' / Bot ')+'</button>';
+ byId('lineage').innerHTML='Parent '+link+' at '+num(ref)+' Elo'+(active.history.length?' · '+delta(active.elo-ref)+' vs parent':'')+' · '+(active.a.skipped+(active.b?active.b.skipped:0))+' unrated.<br>Tap the chart or use arrow keys to inspect a game.';
+ trace(g,active,list);
+}
+document.addEventListener('click',ev=>{
+ const item=ev.target.closest('[data-gen],[data-bot]');
+ if(!item)return;
+ if(item.dataset.gen)selected=Number(item.dataset.gen)===latest().number?null:Number(item.dataset.gen);
+ focus=item.dataset.bot||null;
+ inspected=null;
+ render();
+});
+byId('guide').onclick=()=>{const m=byId('method');m.open=true;m.scrollIntoView({behavior:'smooth'});};
+window.addEventListener('resize',render);
+render();
+if(data.live)setInterval(async()=>{
+ try{
+  const res=await fetch('/elo.json',{cache:'no-store'});if(!res.ok)throw Error();
+  const next=await res.json();
+  if(!selected&&latest().number!==next.generations.length){focus=null;inspected=null;}
+  data=next;render();
+ }catch{byId('mode').textContent='Update failed · retrying';byId('mode').className='failed';}
+},10000);
+</script>
+</body>
+</html>

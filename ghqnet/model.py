@@ -1,7 +1,6 @@
 """Residual policy/value network with a shared scorer over exact legal actions."""
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass
-import hashlib
 import math
 import os
 from pathlib import Path
@@ -14,7 +13,7 @@ from torch import nn
 
 from .encoding import (BOARD_CHANNELS, ENCODING_VERSION, NO_SQUARE,
                        encode_actions, encode_board)
-from .rules import PUBLIC, terminal_value
+from .rules import rules_source_hash, terminal_value
 
 MODEL_VERSION = 1
 CHECKPOINT_VERSION = 1
@@ -214,11 +213,6 @@ class TorchEvaluator:
                                    ("d2h_postprocess_seconds", end - forward_end)):
                 profile[name] = profile.get(name, 0.0) + duration
         return results
-
-
-def rules_source_hash() -> str:
-    """Rules identity (not the CPU heuristic), persisted with every checkpoint."""
-    return hashlib.sha256((PUBLIC / "engine.py").read_bytes()).hexdigest()
 
 
 def save_checkpoint(path, model: PolicyValueNet, optimizer=None, **metadata):

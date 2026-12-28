@@ -22,7 +22,9 @@ export function PlayBotButton() {
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Play Bot</DialogTitle>
-            <DialogDescription>Choose your opponent’s difficulty.</DialogDescription>
+            <DialogDescription aria-live="polite">
+              {BOT_DIFFICULTIES[difficulty].description}
+            </DialogDescription>
           </DialogHeader>
           <fieldset>
             <legend className="mb-2 text-sm font-medium">Difficulty</legend>

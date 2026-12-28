@@ -1,4 +1,5 @@
 """One authoritative rules engine shared with the production CPU bot."""
+import hashlib
 from pathlib import Path
 import sys
 
@@ -7,6 +8,11 @@ if str(PUBLIC) not in sys.path:
     sys.path.insert(0, str(PUBLIC))
 import engine as e
 import search as cpu
+
+
+def rules_source_hash() -> str:
+    """Rules identity shared by game replays and model checkpoints."""
+    return hashlib.sha256((PUBLIC / "engine.py").read_bytes()).hexdigest()
 
 
 def copy_board(board):

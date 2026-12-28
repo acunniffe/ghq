@@ -3,7 +3,7 @@ import { allowedMoveFromUci, allowedMoveToUci } from "./notation-uci";
 import { ghqFetch, SendTurnRequest } from "@/lib/api";
 import { createPGN, pgnToTurns } from "./pgn";
 import { API_URL } from "@/app/live/config";
-import { CpuAnalysisClient } from "./analysis";
+import { BotClient } from "./analysis";
 import { BOT_DIFFICULTIES, BotDifficulty } from "./bot-difficulty";
 import type { GameoverReason } from "./engine";
 
@@ -70,7 +70,7 @@ export class BotMultiplayer implements Multiplayer {
     private engine: GameEngine,
     id: string,
     private fen?: string,
-    private analysis: Pick<CpuAnalysisClient, "analyze" | "dispose"> = new CpuAnalysisClient(),
+    private opponent: Pick<BotClient, "play" | "dispose"> = new BotClient(),
     private difficulty: BotDifficulty = "medium"
   ) {
     this.board = this.engine.BaseBoard(fen);
@@ -186,17 +186,16 @@ export class BotMultiplayer implements Multiplayer {
     // Search normally returns the entire remaining turn. Re-search a partial
     // fallback if its time budget expired during turn generation.
     for (let attempt = 0; attempt < 8 && board.is_blue_turn() && !board.outcome(); attempt++) {
-      const result = await this.analysis.analyze(board.serialize(), {
+      const result = await this.opponent.play(board.serialize(), {
         timeMs: Math.max(25, remainingMs),
-        maxDepth: preset.maxDepth,
-        beamWidth: preset.beamWidth,
-        multiPv: 1,
+        difficulty: this.difficulty,
+        turn: replyTurn.turn,
       });
       // Use engine-reported search time so initial Python loading is excluded.
       // Reserve only the minimum search window for completing a partial turn.
       remainingMs = Math.max(0, remainingMs - result.elapsedMs);
       if (this.disposed) throw new DOMException("Bot closed", "AbortError");
-      const plan = result.turnMoves.length ? result.turnMoves : result.bestMove ? [result.bestMove] : [];
+      const plan = result.turnMoves;
       if (!plan.length) throw new Error("The bot did not return a legal turn. Please try again.");
       for (const uci of plan) {
         if (!board.is_blue_turn() || board.outcome()) break;
@@ -229,7 +228,7 @@ export class BotMultiplayer implements Multiplayer {
 
   dispose() {
     this.disposed = true;
-    this.analysis.dispose();
+    this.opponent.dispose();
     clearTimeout(this.replyTimer);
     this._callbacks = [];
   }

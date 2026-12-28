@@ -1,3 +1,5 @@
+import type { BotDifficulty } from "./bot-difficulty";
+
 export interface AnalysisOptions {
   timeMs?: number;
   maxDepth?: number;
@@ -30,42 +32,45 @@ export interface AnalysisResult {
   partialIteration?: boolean;
 }
 
-interface PendingAnalysis {
+interface BotOptions {
+  difficulty: BotDifficulty;
+  turn: number;
+  timeMs: number;
+}
+
+export type BotReply = Pick<AnalysisResult, "state" | "turnMoves" | "elapsedMs">;
+
+interface PendingAnalysis<Result> {
   id: number;
   state: string;
-  cacheKey: string;
-  resolve: (result: AnalysisResult) => void;
+  cacheKey?: string;
+  resolve: (result: Result) => void;
   reject: (error: Error) => void;
-  onUpdate?: (result: AnalysisResult) => void;
+  onUpdate?: (result: Result) => void;
   timeout: ReturnType<typeof setTimeout>;
 }
 
 /** A reusable, independently cancellable search worker. Never runs Python on the UI thread. */
-export class CpuAnalysisClient {
+class SearchWorker<Result extends { state: string }> {
   private worker: Worker | null = null;
-  private pending: PendingAnalysis | null = null;
+  private pending: PendingAnalysis<Result> | null = null;
   private nextId = 0;
-  private cache = new Map<string, AnalysisResult>();
+  private cache = new Map<string, Result>();
 
   constructor(
     private createWorker: () => Worker = () => new Worker("/analysis-worker.js")
   ) {}
 
-  analyze(
+  protected request(
     state: string,
-    options: AnalysisOptions = {},
-    onUpdate?: (result: AnalysisResult) => void
-  ): Promise<AnalysisResult> {
+    options: Required<AnalysisOptions> | BotOptions,
+    onUpdate?: (result: Result) => void
+  ): Promise<Result> {
     this.cancel();
-    const bounded = {
-      timeMs: Math.max(25, Math.min(15000, options.timeMs ?? 1800)),
-      maxDepth: Math.max(1, Math.min(5, options.maxDepth ?? 3)),
-      beamWidth: Math.max(2, Math.min(24, options.beamWidth ?? 8)),
-      multiPv: Math.max(1, Math.min(5, options.multiPv ?? 3)),
-    };
-    const cacheKey = JSON.stringify([state, bounded]);
-    const cached = this.cache.get(cacheKey);
-    if (cached) {
+    // Play depends on the bot's per-game memory and random stream.
+    const cacheKey = "difficulty" in options ? undefined : JSON.stringify([state, options]);
+    const cached = cacheKey && this.cache.get(cacheKey);
+    if (cacheKey && cached) {
       this.cache.delete(cacheKey);
       this.cache.set(cacheKey, cached);
       onUpdate?.(cached);
@@ -103,7 +108,7 @@ export class CpuAnalysisClient {
               "The analysis engine took too long to load. Please try again."
             )
           );
-        }, 60000 + bounded.timeMs);
+        }, 60000 + options.timeMs);
         this.pending = {
           id,
           state,
@@ -113,7 +118,7 @@ export class CpuAnalysisClient {
           onUpdate,
           timeout,
         };
-        this.worker.postMessage({ id, state, options: bounded });
+        this.worker.postMessage({ id, state, options });
       } catch (error) {
         const failure =
           error instanceof Error ? error : new Error(String(error));
@@ -126,7 +131,7 @@ export class CpuAnalysisClient {
   private receive(message: {
     id: number;
     type: string;
-    result?: AnalysisResult;
+    result?: Result;
     error?: string;
   }) {
     const pending = this.pending;
@@ -144,9 +149,11 @@ export class CpuAnalysisClient {
     if (message.type !== "result") return;
     clearTimeout(pending.timeout);
     this.pending = null;
-    this.cache.set(pending.cacheKey, result);
-    if (this.cache.size > 32)
-      this.cache.delete(this.cache.keys().next().value!);
+    if (pending.cacheKey) {
+      this.cache.set(pending.cacheKey, result);
+      if (this.cache.size > 32)
+        this.cache.delete(this.cache.keys().next().value!);
+    }
     pending.resolve(result);
   }
 
@@ -180,5 +187,27 @@ export class CpuAnalysisClient {
     this.cancel();
     this.terminateWorker();
     this.cache.clear();
+  }
+}
+
+export class CpuAnalysisClient extends SearchWorker<AnalysisResult> {
+  analyze(
+    state: string,
+    options: AnalysisOptions = {},
+    onUpdate?: (result: AnalysisResult) => void
+  ): Promise<AnalysisResult> {
+    return this.request(state, {
+      timeMs: Math.max(25, Math.min(15000, options.timeMs ?? 1800)),
+      maxDepth: Math.max(1, Math.min(5, options.maxDepth ?? 3)),
+      beamWidth: Math.max(2, Math.min(24, options.beamWidth ?? 8)),
+      multiPv: Math.max(1, Math.min(5, options.multiPv ?? 3)),
+    }, onUpdate);
+  }
+}
+
+/** Create one worker per game so two opponents never share policy history. */
+export class BotClient extends SearchWorker<BotReply> {
+  play(state: string, options: BotOptions): Promise<BotReply> {
+    return this.request(state, options);
   }
 }

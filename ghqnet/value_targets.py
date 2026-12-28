@@ -30,7 +30,16 @@ def _number(value, name, minimum=0):
         raise ValueError(f"Invalid value provenance {name}")
 
 
-def _search(settings):
+def neural_search_settings(tree, *, add_noise, temperature_turns):
+    """Describe the policy actually used by an MCTS player in either collector."""
+    return {"kind": "neural", "simulations": tree.simulations, "cpuct": tree.cpuct,
+            "max_nodes": tree.max_nodes, "max_depth": tree.max_depth,
+            "root_noise": bool(add_noise), "dirichlet_alpha": 0.3,
+            "noise_fraction": 0.25, "temperature_turns": temperature_turns,
+            "temperature": 1.0, "late_temperature": 0.0}
+
+
+def validate_search_settings(settings):
     if not isinstance(settings, dict):
         raise ValueError("Invalid value provenance search settings")
     if settings.get("kind") == "neural":
@@ -83,7 +92,7 @@ def validate_value_provenance(provenance, *, outcome=_UNSET, state=None):
         _keys(player, ("model_id", "search"), "player")
         if not isinstance(player["model_id"], str) or (player["model_id"] and not player["model_id"].strip()):
             raise ValueError("Invalid value provenance model_id")
-        _search(player["search"])
+        validate_search_settings(player["search"])
     search_kinds = sorted(player["search"]["kind"] for player in players.values())
     expected = ["cpu", "cpu"] if kind == "teacher" else ["cpu", "neural"] if kind == "cpu" else ["neural", "neural"]
     if search_kinds != expected:

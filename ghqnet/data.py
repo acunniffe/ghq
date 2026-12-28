@@ -3,10 +3,7 @@ from dataclasses import asdict, dataclass
 import json
 from pathlib import Path
 
-import numpy as np
-
-from .model import rules_source_hash
-from .rules import e, copy_board
+from .rules import e, copy_board, rules_source_hash
 from .value_targets import validate_value_provenance
 
 DATA_VERSION = 3
@@ -29,6 +26,9 @@ class Sample:
     value_provenance: dict | None = None
 
     def validate(self):
+        # Writing a replay from a standalone match needs only the standard library.
+        import numpy as np
+
         board = e.BaseBoard.deserialize(self.state)
         legal = {move.uci() for move in copy_board(board).generate_legal_moves()}
         if len(self.actions) != len(set(self.actions)) or set(self.actions) != legal:

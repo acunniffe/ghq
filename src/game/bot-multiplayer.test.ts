@@ -7,7 +7,7 @@ import {
   jest,
 } from "@jest/globals";
 import { BotMultiplayer } from "./engine-v2-multiplayer";
-import type { AnalysisResult } from "./analysis";
+import type { BotReply } from "./analysis";
 import type { GameEngine, Turn } from "./engine-v2";
 import { allowedMoveFromUci } from "./notation-uci";
 
@@ -70,11 +70,11 @@ function fakeEngine(): GameEngine {
   } as unknown as GameEngine;
 }
 
-function answer(moves = ["sba1", "a8a7", "b8b7", "c8c7"]): AnalysisResult {
-  return { turnMoves: moves, bestMove: moves[0], elapsedMs: 100 } as AnalysisResult;
+function answer(moves = ["sba1", "a8a7", "b8b7", "c8c7"]): BotReply {
+  return { state: "test", turnMoves: moves, elapsedMs: 100 };
 }
 
-describe("CPU bot integration", () => {
+describe("Gen 3 bot integration", () => {
   let bot: BotMultiplayer;
   const human: Turn = {
     turn: 1,
@@ -91,44 +91,44 @@ describe("CPU bot integration", () => {
   });
 
   it.each([
-    ["easy", 300, 1, 4],
-    ["medium", 1200, 2, 6],
-    ["hard", 2400, 3, 8],
-  ] as ["easy" | "medium" | "hard", number, number, number][])("uses %s search limits", async (difficulty, timeMs, maxDepth, beamWidth) => {
-    const analyze = jest.fn<() => Promise<AnalysisResult>>().mockResolvedValue(answer());
+    ["easy", 150],
+    ["medium", 250],
+    ["hard", 1000],
+  ] as ["easy" | "medium" | "hard", number][])("uses the %s policy and its clock", async (difficulty, timeMs) => {
+    const play = jest.fn<() => Promise<BotReply>>().mockResolvedValue(answer());
     bot = new BotMultiplayer(fakeEngine(), "test", undefined, {
-      analyze, dispose: jest.fn(),
+      play, dispose: jest.fn(),
     }, difficulty);
     bot.onTurnPlayed(jest.fn());
     await bot.sendTurn(human);
-    expect(analyze).toHaveBeenCalledWith(expect.any(String), {
-      timeMs, maxDepth, beamWidth, multiPv: 1,
+    expect(play).toHaveBeenCalledWith(expect.any(String), {
+      timeMs, difficulty, turn: 2,
     });
   });
 
   it("shares the search budget across partial replies", async () => {
-    const analyze = jest.fn<() => Promise<AnalysisResult>>()
-      .mockResolvedValueOnce({ ...answer(["a8a7"]), elapsedMs: 1100 })
+    const play = jest.fn<() => Promise<BotReply>>()
+      .mockResolvedValueOnce({ ...answer(["a8a7"]), elapsedMs: 150 })
       .mockResolvedValueOnce(answer(["b8b7", "c8c7"]));
-    bot = new BotMultiplayer(fakeEngine(), "test", undefined, { analyze, dispose: jest.fn() });
+    bot = new BotMultiplayer(fakeEngine(), "test", undefined, { play, dispose: jest.fn() });
     bot.onTurnPlayed(jest.fn());
     await bot.sendTurn(human);
-    expect(analyze).toHaveBeenNthCalledWith(2, expect.any(String), expect.objectContaining({ timeMs: 100 }));
+    expect(play).toHaveBeenNthCalledWith(2, expect.any(String), expect.objectContaining({ timeMs: 100 }));
     expect(bot.loadGameTurns("test")).toHaveLength(2);
   });
 
   it("delivers a full coordinated turn after the human turn completes, including free captures", async () => {
-    const analyze = jest
-      .fn<() => Promise<AnalysisResult>>()
+    const play = jest
+      .fn<() => Promise<BotReply>>()
       .mockResolvedValue(answer());
     bot = new BotMultiplayer(fakeEngine(), "test", undefined, {
-      analyze,
+      play,
       dispose: jest.fn(),
     });
     const delivered = jest.fn();
     bot.onTurnPlayed(delivered);
     await bot.sendTurn(human);
-    expect(analyze).toHaveBeenCalledTimes(1);
+    expect(play).toHaveBeenCalledTimes(1);
     expect(delivered).not.toHaveBeenCalled();
     jest.runOnlyPendingTimers();
     expect(delivered).toHaveBeenCalledWith(
@@ -140,19 +140,19 @@ describe("CPU bot integration", () => {
   });
 
   it("does not commit a failed search, so sending the same turn can be retried", async () => {
-    const analyze = jest
-      .fn<() => Promise<AnalysisResult>>()
+    const play = jest
+      .fn<() => Promise<BotReply>>()
       .mockRejectedValueOnce(new Error("Worker unavailable"))
       .mockResolvedValueOnce(answer());
     bot = new BotMultiplayer(fakeEngine(), "test", undefined, {
-      analyze,
+      play,
       dispose: jest.fn(),
     });
     bot.onTurnPlayed(jest.fn());
     await expect(bot.sendTurn(human)).rejects.toThrow("Worker unavailable");
     expect(localStorage.getItem("bot_game_history")).toBeNull();
     await bot.sendTurn(human);
-    expect(analyze).toHaveBeenCalledTimes(2);
+    expect(play).toHaveBeenCalledTimes(2);
     const history = JSON.parse(localStorage.getItem("bot_game_history")!);
     expect(history.games).toHaveLength(1);
     expect(history.games[0].pgn).toContain("a8a7");
@@ -160,8 +160,8 @@ describe("CPU bot integration", () => {
 
   it("stops at HQ capture and reports the terminal outcome", async () => {
     bot = new BotMultiplayer(fakeEngine(), "test", undefined, {
-      analyze: jest
-        .fn<() => Promise<AnalysisResult>>()
+      play: jest
+        .fn<() => Promise<BotReply>>()
         .mockResolvedValue(answer(["a8a7xb1", "invalid"])),
       dispose: jest.fn(),
     });
@@ -179,9 +179,9 @@ describe("CPU bot integration", () => {
   });
 
   it("persists a human terminal move and outcome without requesting a bot reply", async () => {
-    const analyze = jest.fn<() => Promise<AnalysisResult>>();
+    const play = jest.fn<() => Promise<BotReply>>();
     bot = new BotMultiplayer(fakeEngine(), "test", undefined, {
-      analyze,
+      play,
       dispose: jest.fn(),
     });
     const delivered = jest.fn();
@@ -191,7 +191,7 @@ describe("CPU bot integration", () => {
       moves: [allowedMoveFromUci("a1a2xb8")],
       elapsedSecs: 1,
     });
-    expect(analyze).not.toHaveBeenCalled();
+    expect(play).not.toHaveBeenCalled();
     expect(delivered).not.toHaveBeenCalled();
     expect(bot.loadGameTurns("test")).toEqual([
       {
@@ -206,8 +206,8 @@ describe("CPU bot integration", () => {
 
   it("reports a drawn reply and cancels pending delivery on disposal", async () => {
     bot = new BotMultiplayer(fakeEngine(), "test", undefined, {
-      analyze: jest
-        .fn<() => Promise<AnalysisResult>>()
+      play: jest
+        .fn<() => Promise<BotReply>>()
         .mockResolvedValue(answer(["skip"])),
       dispose: jest.fn(),
     });

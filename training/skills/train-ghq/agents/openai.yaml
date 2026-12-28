@@ -1,0 +1,4 @@
+interface:
+  display_name: "Train GHQ Bots"
+  short_description: "Evolve GHQ policies and check progress with Elo"
+  default_prompt: "Use $train-ghq to preview ten generations of GHQ self-play starting from the saved Hard bot."

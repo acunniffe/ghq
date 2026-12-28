@@ -11,6 +11,59 @@
 
 Huge Kudos to everyone who has contributed to https://github.com/boardgameio/boardgame.io. 
 
+### Play two Python bots
+
+From the repository root, run a match with Python 3.10+ and the standard library.
+Each bot file takes its own quoted JSON object. The runner uses the live rules in
+`public/engine.py` and runs locally without a game server.
+
+```sh
+./play-ghq run bots/medium.py '{}' bots/hard.py '{}' --live
+```
+
+The same [three difficulties](docs/play-ghq.md#play-the-gen-3-bots) are available
+from **Play Bot** in the browser. Easy picks one action at a time, Medium plans
+its full turn, and Hard also searches the opponent's replies.
+
+For self-play, pass the same file twice. This example alternates colors, saves
+training positions, and prints one JSON result per game to `results.jsonl`.
+
+```sh
+./play-ghq run bots/cpu.py '{"beam_width":4}' bots/cpu.py '{"beam_width":6}' \
+  --games 4 --opening-turns 2 --seed 42 --replay-dir .data/replays > results.jsonl
+```
+
+Use `winner_bot` to track A or B across color swaps. Check `status` before scoring
+a game. The CLI reports draws, unfinished games and forfeits separately.
+See [writing a bot, setting clocks and training from replays](docs/play-ghq.md).
+
+### Evolve a Python bot
+
+Use the [`$train-ghq` Codex skill](training/skills/train-ghq/SKILL.md) for
+the training workflow, selection rules and Elo checks. To preview ten
+generations starting with the saved Hard bot without using Codex credits,
+run the following from this checkout.
+
+```sh
+source .venv-neural/bin/activate
+./play-ghq evolve --start-policy bots/hard.py --generations 10 \
+  --shared-search --engine-version shared-2 --seed 4243 --dry-run
+```
+
+To train, start Docker, sign in to the Codex CLI and remove `--dry-run`.
+Ten generations schedule up to 3,696 scored matches and about 182 author turns
+before retries. Three authors try independent strategies. Each author reviews
+its games and revises its policy. Bots must qualify against earlier generations
+to become parents, and challengers face a separate comparison against the
+incumbent. In a second terminal, use `./play-ghq elo --watch` or run
+`./play-ghq elo --serve` and open [the live Elo dashboard](http://127.0.0.1:8787/).
+See [policy evolution](docs/evolution.md) for rating details, costs, resuming
+an experiment and playing the exported champion.
+
+Use [the shared search fixture](docs/shared-search.md) to compare two planner
+versions on the same positions, then train seven policies on the winning
+version alongside three independently written planners.
+
 ### CPU bot and position analysis
 
 `public/search.py` searches coordinated player turns using `public/engine.py` as
@@ -25,12 +78,12 @@ safer plan. It also retains distinct capture targets before filling the
 shortlist with different preparations for the same capture. Mandatory captures are resolved before completed plans
 are ranked; threatened pieces are also discounted while pruning partial turns.
 
-The browser runs the same search in a dedicated Pyodide Web Worker. Bot turns
-get a 2.4-second search budget; the analysis panel starts at 1.8 seconds, with
-6- and 15-second deeper-analysis requests. Loading Pyodide is additional startup
-time. Search cancellation terminates the worker, and replies are applied only
-after every action has been checked against the rules engine. Reload the page
-after editing Python sources: existing workers retain their loaded modules.
+The analysis panel runs this search in a dedicated Pyodide Web Worker, starting
+at 1.8 seconds with 6- and 15-second deeper-analysis requests. Play Bot runs
+`public/ghq_gen3.py` in a separate worker for each game. Loading Pyodide takes
+additional startup time. Cancellation terminates the worker, and the game checks
+each action against the rules engine. Reload after editing Python sources so
+new workers pick up the changes.
 
 Scores are heuristic infantry units, positive for Red, including reserve
 material, deployment, threats, artillery coverage, mobility, and HQ safety.

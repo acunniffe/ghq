@@ -1,7 +1,19 @@
 export const BOT_DIFFICULTIES = {
-  easy: { label: "Easy", timeMs: 300, maxDepth: 1, beamWidth: 4 },
-  medium: { label: "Medium", timeMs: 1200, maxDepth: 2, beamWidth: 6 },
-  hard: { label: "Hard", timeMs: 2400, maxDepth: 3, beamWidth: 8 },
+  easy: {
+    label: "Easy",
+    timeMs: 150,
+    description: "Easy chooses one move at a time.",
+  },
+  medium: {
+    label: "Medium",
+    timeMs: 250,
+    description: "Medium plans its whole turn.",
+  },
+  hard: {
+    label: "Hard",
+    timeMs: 1000,
+    description: "Hard plans its turn and anticipates your replies.",
+  },
 } as const;
 
 export type BotDifficulty = keyof typeof BOT_DIFFICULTIES;

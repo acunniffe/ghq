@@ -1,6 +1,6 @@
 import { afterEach, expect, it, jest } from "@jest/globals";
 import { fireEvent, render, screen, cleanup } from "@testing-library/react";
-import { parseBotDifficulty } from "@/game/bot-difficulty";
+import { BOT_DIFFICULTIES, parseBotDifficulty } from "@/game/bot-difficulty";
 
 const push = jest.fn();
 jest.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
@@ -14,6 +14,8 @@ it.each(["Easy", "Medium", "Hard"])("starts a game with %s selected", (label) =>
   expect(push).not.toHaveBeenCalled();
   expect((screen.getByRole("radio", { name: "Medium" }) as HTMLInputElement).checked).toBe(true);
   fireEvent.click(screen.getByRole("radio", { name: label }));
+  const level = parseBotDifficulty(label.toLowerCase());
+  expect(screen.getByText(BOT_DIFFICULTIES[level].description)).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Start Game" }));
   expect(push).toHaveBeenCalledWith(`/bot?difficulty=${label.toLowerCase()}`);
 });
