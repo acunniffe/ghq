@@ -19,7 +19,8 @@ through tournaments, automated Codex revisions and selection.
 ## Play the Gen 3 bots
 
 Select **Play Bot** in the browser or use the same opponents in a local
-match. Medium is the default in the browser. Each bot accepts `'{}'`.
+match. The picker defaults to Eliot Rosewater (Medium). The tutorial goes
+straight to Billy Pilgrim (Easy). Each bot accepts `'{}'`.
 
 | Level | CLI path | Turn budget | How it plays |
 | --- | --- | ---: | --- |
@@ -36,9 +37,12 @@ Hard uses the revised Bot 08 that won both generation 3 tournaments in
 run-003. All three levels use the [same policy source](../public/ghq_gen3.py)
 and rules. See the [96-game Elo report](gen3-bot-ratings.md) for scores and
 turn times. They can finish early and will respect a shorter referee clock.
-Easy usually moves almost immediately. The browser plays each game in its
-own worker, so memory and random choices belong to that game. To test the
-worker locally with the installed Pyodide runtime, run
+The browser plays each game in its own worker, so memory and random choices
+belong to that game. Billy Pilgrim, Eliot Rosewater and Kilgore Trout (Hard)
+think for at least 0.8, 1.2 and 1.6 seconds respectively. This includes worker
+startup and search time. The board then shows one action every 350 ms.
+This pacing applies only in the browser. See the [portrait assets and prompts](bot-portraits.md).
+To test the worker locally with the installed Pyodide runtime, run
 `node --import tsx scripts/test-bot-worker.ts`.
 
 The trainer bundles the planner automatically when you select

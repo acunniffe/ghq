@@ -3,7 +3,7 @@
 import PlayArea from "./PlayArea";
 import Sidebar from "./Sidebar";
 import GameoverDialog from "./GameoverDialog";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import MobileHeader from "../MobileHeader";
 import {
   GameClient,
@@ -29,18 +29,14 @@ import { prepareAnalysisImport, ImportFormat } from "@/game/analysis-import";
 import { useBoardArrow } from "@/game/BoardArrowProvider";
 import { config } from "@/lib/config";
 
-import type { BotDifficulty } from "@/game/bot-difficulty";
-
 export interface GHQBoardV3Props extends GameClientOptions {
-  bot?: boolean;
-  botDifficulty?: BotDifficulty;
   credentials?: string;
   match?: MatchV3;
   isLearning?: boolean;
 }
 
 export function GHQBoardV3(opts: GHQBoardV3Props) {
-  return config.useClerk ? (
+  return config.useClerk && !opts.bot ? (
     <AuthenticatedBoard opts={opts} />
   ) : (
     <BoardContent opts={opts} auth={localAuth} />
@@ -84,7 +80,7 @@ function BoardContent({
   }
   return (
     <BoardSession
-      key={revision}
+      key={opts.bot ? JSON.stringify([opts.id, opts.botDifficulty, opts.fen]) : revision}
       engine={engine}
       opts={{ ...opts, ...loaded }}
       auth={auth}
@@ -175,7 +171,7 @@ function BoardSession({
 
   const { seek, seekIndex, game, showSim } = useSeek({ realGame, simGame });
 
-  if (!game) {
+  if (!game || (opts.bot && !multiplayer)) {
     return <GameLoader message="Loading engine..." />;
   }
 

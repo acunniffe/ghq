@@ -5,9 +5,11 @@ import { createPGN, pgnToTurns } from "./pgn";
 import { API_URL } from "@/app/live/config";
 import { BotClient } from "./analysis";
 import { BOT_DIFFICULTIES, BotDifficulty } from "./bot-difficulty";
-import type { GameoverReason } from "./engine";
+import type { AllowedMove, GameoverReason } from "./engine";
 
 export type OnTurnPlayedCallback = (turn: Turn) => void;
+type OnBotMove = (turnNumber: number, move: AllowedMove) => void;
+const BOT_MOVE_MS = 350;
 
 class TurnReplicator {
   private turns: Map<number, Turn> = new Map();
@@ -51,7 +53,7 @@ class TurnReplicator {
 export interface Multiplayer {
   initGame(): Promise<void>;
   sendTurn(turn: Turn): Promise<void>;
-  onTurnPlayed(callback: OnTurnPlayedCallback): void;
+  onTurnPlayed(callback: OnTurnPlayedCallback, onBotMove?: OnBotMove): void;
 }
 
 interface BotGameHistory {
@@ -64,6 +66,8 @@ export class BotMultiplayer implements Multiplayer {
   private _id: string;
   private disposed = false;
   private replyTimer?: ReturnType<typeof setTimeout>;
+  private cancelWait?: () => void;
+  private moveListeners: OnBotMove[] = [];
   private sending = false;
 
   constructor(
@@ -88,7 +92,7 @@ export class BotMultiplayer implements Multiplayer {
     return pgnToTurns(pgn);
   }
 
-  appendGameTurn(id: string, turn: Turn): void {
+  private appendGameTurns(id: string, ...turns: Turn[]): void {
     const games = JSON.parse(
       localStorage.getItem("bot_game_history") || '{"games":[]}'
     ) as BotGameHistory;
@@ -100,10 +104,8 @@ export class BotMultiplayer implements Multiplayer {
     // Remove the current game from the list
     games.games = games.games.filter((game) => game.id !== id);
 
-    // Append the turn to the current game
-    const turns = this.loadGameTurns(id);
-    turns.push(turn);
-    currentGame.pgn = createPGN(turns);
+    // Store a whole exchange in one write, even if the tab closes during playback.
+    currentGame.pgn = createPGN([...pgnToTurns(currentGame.pgn), ...turns]);
 
     // Add the current game back to the list
     if (!games.games) {
@@ -138,10 +140,10 @@ export class BotMultiplayer implements Multiplayer {
     if (this.disposed) throw new DOMException("Bot closed", "AbortError");
     if (turn.status) {
       this.dispose();
-      this.appendGameTurn(this._id, turn);
+      this.appendGameTurns(this._id, turn);
       return;
     }
-    if (this.sending) throw new Error("The bot is already thinking.");
+    if (this.sending || this.replyTimer !== undefined) throw new Error("The bot is already thinking.");
     if (this._callbacks.length === 0) throw new Error("onTurnPlayed callback not set");
     this.sending = true;
     try {
@@ -170,8 +172,8 @@ export class BotMultiplayer implements Multiplayer {
           winner: humanOutcome.winner === false ? "RED" : humanOutcome.winner === true ? "BLUE" : undefined,
         };
       }
+      this.appendGameTurns(this._id, turn);
       this.board = board;
-      this.appendGameTurn(this._id, turn);
       return;
     }
 
@@ -211,26 +213,52 @@ export class BotMultiplayer implements Multiplayer {
       replyTurn.status = outcome.termination as GameoverReason;
       replyTurn.winner = outcome.winner === false ? "RED" : outcome.winner === true ? "BLUE" : undefined;
     }
-    replyTurn.elapsedSecs = (performance.now() - started) / 1000;
+    // Count worker startup and all partial searches toward one visible wait.
+    const waitMs = preset.minimumThinkMs - (performance.now() - started);
+    if (waitMs > 0) {
+      await new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(resolve, waitMs);
+        this.cancelWait = () => {
+          clearTimeout(timer);
+          reject(new DOMException("Bot closed", "AbortError"));
+        };
+      });
+      this.cancelWait = undefined;
+    }
+    if (this.disposed) throw new DOMException("Bot closed", "AbortError");
+    replyTurn.elapsedSecs = Math.round((performance.now() - started) / 100) / 10;
+    this.appendGameTurns(this._id, turn, replyTurn);
     this.board = board;
-    this.appendGameTurn(this._id, turn);
-    this.appendGameTurn(this._id, replyTurn);
 
     // Let GameClient finish the human's turn before delivering the reply.
-    this.replyTimer = setTimeout(() => {
-      if (!this.disposed) this._callbacks.forEach((callback) => callback(replyTurn));
-    }, 0);
+    let index = 0;
+    const advance = () => {
+      if (this.disposed) return;
+      if (this.moveListeners.length && index < replyTurn.moves.length) {
+        const move = replyTurn.moves[index++];
+        this.moveListeners.forEach((listener) => listener(replyTurn.turn, move));
+        this.replyTimer = setTimeout(advance, BOT_MOVE_MS);
+      } else {
+        this.replyTimer = undefined;
+        this._callbacks.forEach((callback) => callback(replyTurn));
+      }
+    };
+    this.replyTimer = setTimeout(advance, 0);
   }
 
-  onTurnPlayed(callback: OnTurnPlayedCallback): void {
+  onTurnPlayed(callback: OnTurnPlayedCallback, onBotMove?: OnBotMove): void {
     this._callbacks.push(callback);
+    if (onBotMove) this.moveListeners.push(onBotMove);
   }
 
   dispose() {
     this.disposed = true;
     this.opponent.dispose();
+    this.cancelWait?.();
+    this.cancelWait = undefined;
     clearTimeout(this.replyTimer);
     this._callbacks = [];
+    this.moveListeners = [];
   }
 }
 

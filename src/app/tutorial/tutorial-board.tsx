@@ -191,7 +191,7 @@ export function TutorialBoard(props: {
         ) : (
           <Link
             className="bg-green-500 hover:bg-green-600 text-gray-50 font-semibold py-2.5 px-10 rounded-2xl transition-colors duration-200 max-[500px]:px-2"
-            href={`/bot`}
+            href="/bot?difficulty=easy"
           >
             Play your first game against a bot!
           </Link>

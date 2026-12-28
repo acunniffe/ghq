@@ -1,11 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AllowedMove,
   AnimatedMove,
   Board,
-  hasMoveLimitReached,
   isMoveCapture,
   isSkipMove,
 } from "@/game/engine";
@@ -19,7 +18,10 @@ import { GameClient } from "@/game/engine-v2";
 import { Settings } from "./SettingsMenu";
 import { toast } from "sonner";
 
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+function playActionSound(move: AllowedMove) {
+  if (isMoveCapture(move)) playCaptureSound();
+  else if (!isSkipMove(move)) playMoveSound();
+}
 const ANIMATION_DELAY = 250;
 
 export default function useBoard({
@@ -31,7 +33,9 @@ export default function useBoard({
   settings: Settings;
   userActionState: UserActionState;
 }) {
-  const [animatedBoard, setAnimatedBoard] = useState<Board>(game.getV1Board());
+  const [animatedBoard, setAnimatedBoard] = useState<Board>(() =>
+    game.getV1Board()
+  );
   const [animatedMoveIndex, setAnimatedMoveIndex] = useState<number>(
     game.moves.length
   );
@@ -43,7 +47,14 @@ export default function useBoard({
   const currentPlayer = game.currentPlayer();
   const currentPlayerTurn = game.currentPlayerTurn();
 
+  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const cancelAnimation = useCallback(() => {
+    timers.current.forEach(clearTimeout);
+    timers.current = [];
+  }, []);
+
   const animateOpponentsTurnToLatestBoardState = useCallback(() => {
+    cancelAnimation();
     // Only animate when it's our turn (opponent's move has ended)
     if (game.isMyTurn()) {
       const lastTurnBoards = game.getLastTurnBoards();
@@ -51,39 +62,60 @@ export default function useBoard({
 
       // Slowly re-apply the state to allow for animations.
       for (let i = 0; i < lastTurnBoards.length; i++) {
-        sleep(i * ANIMATION_DELAY).then(() => {
-          setAnimatedBoard(lastTurnBoards[i]);
+        timers.current.push(
+          setTimeout(() => {
+            setAnimatedBoard(lastTurnBoards[i]);
 
-          const lastMove = lastTurnMoves[i];
-          setMostRecentMove({ move: lastMove, reverse: false });
+            const lastMove = lastTurnMoves[i];
+            setMostRecentMove({ move: lastMove, reverse: false });
 
-          if (isMoveCapture(lastMove)) {
-            playCaptureSound();
-          } else if (!isSkipMove(lastMove)) {
-            playMoveSound();
-          }
-        });
+            playActionSound(lastMove);
+          }, i * ANIMATION_DELAY)
+        );
       }
 
       // Wait for all the animations to finish before setting the final board state.
-      sleep(lastTurnBoards.length * ANIMATION_DELAY).then(() => {
-        setMostRecentMove(undefined);
-        setAnimatedBoard(game.getV1Board());
-      });
+      timers.current.push(
+        setTimeout(() => {
+          setMostRecentMove(undefined);
+          setAnimatedBoard(game.getV1Board());
+        }, lastTurnBoards.length * ANIMATION_DELAY)
+      );
     }
-  }, [currentPlayerTurn, currentPlayer, game.turn]);
+  }, [game, cancelAnimation]);
 
   // Change the board state when the current turn changes or it's game over.
   useEffect(() => {
-    if (skipAnimations) {
-      return;
+    // Live bot moves arrive individually. Never replay them again on completion
+    // or animate a restored game as if it were a new reply.
+    if (!skipAnimations && !game.botProfile) {
+      animateOpponentsTurnToLatestBoardState();
     }
-
-    animateOpponentsTurnToLatestBoardState();
-  }, [skipAnimations, game.turn]);
+    return cancelAnimation;
+  }, [
+    game,
+    skipAnimations,
+    game.turn,
+    cancelAnimation,
+    animateOpponentsTurnToLatestBoardState,
+  ]);
 
   useEffect(() => {
     if (game.isReplayMode) {
+      return;
+    }
+
+    if (game.botProfile) {
+      cancelAnimation();
+      const move = game.botMove?.move;
+      const slides = move?.name === "Move" || move?.name === "MoveAndOrient";
+      setAnimatedBoard(
+        game.botMove && slides ? game.botMove.board : game.getV1Board()
+      );
+      setMostRecentMove(move ? { move, reverse: false } : undefined);
+      if (move) playActionSound(move);
+      else if (currentPlayerTurn !== currentPlayer && !game.gameover)
+        playNextTurnSound();
       return;
     }
 
@@ -97,7 +129,7 @@ export default function useBoard({
       setAnimatedBoard(game.getV1Board());
       playNextTurnSound();
     }
-  }, [currentPlayerTurn, game.moves, game.isReplayMode]);
+  }, [game, currentPlayerTurn, game.moves, game.botMove, cancelAnimation]);
 
   // In replay mode, animate single moves.
   useEffect(() => {
@@ -113,13 +145,14 @@ export default function useBoard({
 
       setLastMove(game.moves[game.moves.length - 1]);
 
-      sleep(150).then(() => {
+      const timer = setTimeout(() => {
         setAnimatedBoard(game.getV1Board());
         setAnimatedMoveIndex(game.moves.length);
         setMostRecentMove(undefined);
-      });
+      }, 150);
+      return () => clearTimeout(timer);
     }
-  }, [game.isReplayMode, game.moves]);
+  }, [game, game.isReplayMode, game.moves]);
 
   // In replay mode, don't animate the board state when the game state changes, just set it immediately.
   useEffect(() => {
@@ -129,24 +162,16 @@ export default function useBoard({
         return;
       }
 
-      if (isMoveCapture(lastMove)) {
-        playCaptureSound();
-      } else if (!isSkipMove(lastMove)) {
-        playMoveSound();
-      }
+      playActionSound(lastMove);
     }
   }, [game.moves, skipAnimations]);
 
   // Actually make the move that's been chosen by the user.
   useEffect(() => {
-    if (userActionState.chosenMove) {
+    if (userActionState.chosenMove && !game.isSendingTurn && !game.botMove) {
       game.push(userActionState.chosenMove);
 
-      if (isMoveCapture(userActionState.chosenMove)) {
-        playCaptureSound();
-      } else if (!isSkipMove(userActionState.chosenMove)) {
-        playMoveSound();
-      }
+      playActionSound(userActionState.chosenMove);
     }
   }, [userActionState.chosenMove]);
 
@@ -164,9 +189,11 @@ export default function useBoard({
   // Otherwise only confirm completed turns; never skip a fresh turn.
   useEffect(() => {
     const terminalBombardment =
-      game.getThisTurnMoves().some(
-        (move) => move.name === "AutoCapture" && move.args[0] === "bombard"
-      ) && !!game.getGameover();
+      game
+        .getThisTurnMoves()
+        .some(
+          (move) => move.name === "AutoCapture" && move.args[0] === "bombard"
+        ) && !!game.getGameover();
     if (
       game.isReplayMode ||
       game.gameover ||
@@ -196,7 +223,14 @@ export default function useBoard({
       active = false;
       clearTimeout(timer);
     };
-  }, [game, game.moves, game.turn, game.needsTurnConfirmation, game.gameover, settings.confirmTurn]);
+  }, [
+    game,
+    game.moves,
+    game.turn,
+    game.needsTurnConfirmation,
+    game.gameover,
+    settings.confirmTurn,
+  ]);
 
   return {
     animatedBoard,

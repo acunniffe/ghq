@@ -8,9 +8,10 @@ import {
 } from "@jest/globals";
 import { BotMultiplayer } from "./engine-v2-multiplayer";
 import type { BotReply } from "./analysis";
-import type { GameEngine, Turn } from "./engine-v2";
+import { GameClient, type GameEngine, type Turn } from "./engine-v2";
 import { allowedMoveFromUci } from "./notation-uci";
 
+jest.mock("@/lib/console", () => ({ printWelcome: () => undefined }));
 jest.mock("@/lib/api", () => ({ ghqFetch: jest.fn() }));
 
 // A tiny turn-state machine isolates async delivery/transaction behavior from
@@ -21,6 +22,7 @@ function fakeEngine(): GameEngine {
       ? JSON.parse(saved)
       : { blue: false, moves: 0, ended: false, draw: false, winner: true };
     return {
+      piece_at: () => null,
       serialize: () => JSON.stringify(state),
       is_red_turn: () => !state.blue,
       is_blue_turn: () => state.blue,
@@ -90,20 +92,123 @@ describe("Gen 3 bot integration", () => {
     jest.useRealTimers();
   });
 
+  async function sendAndWait() {
+    const sending = bot.sendTurn(human);
+    await jest.advanceTimersByTimeAsync(1200);
+    await sending;
+  }
+
   it.each([
-    ["easy", 150],
-    ["medium", 250],
-    ["hard", 1000],
-  ] as ["easy" | "medium" | "hard", number][])("uses the %s policy and its clock", async (difficulty, timeMs) => {
+    ["easy", 150, 800],
+    ["medium", 250, 1200],
+    ["hard", 1000, 1600],
+  ] as ["easy" | "medium" | "hard", number, number][])("uses the %s policy and its clock", async (difficulty, timeMs, minimum) => {
     const play = jest.fn<() => Promise<BotReply>>().mockResolvedValue(answer());
     bot = new BotMultiplayer(fakeEngine(), "test", undefined, {
       play, dispose: jest.fn(),
     }, difficulty);
     bot.onTurnPlayed(jest.fn());
-    await bot.sendTurn(human);
+    const sending = bot.sendTurn(human);
+    await jest.advanceTimersByTimeAsync(minimum - 1);
+    expect(bot.loadGameTurns("test")).toHaveLength(0);
+    await jest.advanceTimersByTimeAsync(1);
+    await sending;
+    expect(bot.loadGameTurns("test")[1].elapsedSecs).toBe(minimum / 1000);
     expect(play).toHaveBeenCalledWith(expect.any(String), {
       timeMs, difficulty, turn: 2,
     });
+  });
+
+  it("counts a slow worker toward the delay without adding another wait", async () => {
+    bot = new BotMultiplayer(fakeEngine(), "test", undefined, {
+      play: () => new Promise(resolve => setTimeout(() => resolve(answer()), 1900)),
+      dispose: jest.fn(),
+    });
+    bot.onTurnPlayed(jest.fn());
+    const sending = bot.sendTurn(human);
+    await jest.advanceTimersByTimeAsync(1900);
+    await sending;
+    expect(bot.loadGameTurns("test")[1].elapsedSecs).toBe(1.9);
+  });
+
+  it("cancels the minimum wait without storing a stale exchange", async () => {
+    bot = new BotMultiplayer(fakeEngine(), "test", undefined, {
+      play: async () => answer(), dispose: jest.fn(),
+    });
+    const delivered = jest.fn();
+    bot.onTurnPlayed(delivered);
+    const sending = bot.sendTurn(human);
+    await jest.advanceTimersByTimeAsync(500);
+    await expect(bot.sendTurn(human)).rejects.toThrow("already thinking");
+    bot.dispose();
+    await expect(sending).rejects.toMatchObject({ name: "AbortError" });
+    expect(jest.getTimerCount()).toBe(0);
+    expect(bot.loadGameTurns("test")).toHaveLength(0);
+    expect(delivered).not.toHaveBeenCalled();
+  });
+
+  function startGame(moves?: string[]) {
+    const engine = fakeEngine();
+    bot = new BotMultiplayer(engine, "test", undefined, {
+      play: async () => answer(moves), dispose: jest.fn(),
+    });
+    return new GameClient({ engine, bot: true, playerId: "0", multiplayer: bot });
+  }
+
+  it("plays captures and moves once each and holds input until the last animation ends", async () => {
+    const game = startGame();
+    const unlocked: number[] = [];
+    game.subscribe(() => {
+      if (game.canEndTurn()) unlocked.push(game.turn);
+    });
+    const sending = game.endTurn();
+    expect(game.isSendingTurn).toBe(true);
+    expect(game.canEndTurn()).toBe(false);
+    await jest.advanceTimersByTimeAsync(1200);
+    await sending;
+    expect(game.turn).toBe(2);
+    expect(game.moves).toHaveLength(1);
+    await jest.advanceTimersByTimeAsync(1);
+    expect(game.botMove?.move.name).toBe("AutoCapture");
+    for (let i = 0; i < 4; i++) {
+      expect(game.moves).toHaveLength(2 + i);
+      expect(game.canEndTurn()).toBe(false);
+      expect(game.canUndo()).toBe(false);
+      await game.endTurn();
+      await jest.advanceTimersByTimeAsync(350);
+    }
+    expect(game.turn).toBe(3);
+    expect(game.canEndTurn()).toBe(true);
+    expect(game.botMove).toBeUndefined();
+    expect(game.moves).toHaveLength(5);
+    expect(game.getLastTurnMoves()).toHaveLength(4);
+    expect(unlocked).toEqual([3]);
+  });
+
+  it("cancels playback on disposal and restores the complete exchange without replay", async () => {
+    const game = startGame();
+    const sending = game.endTurn();
+    await jest.advanceTimersByTimeAsync(1250);
+    await sending;
+    bot.dispose();
+    jest.runOnlyPendingTimers();
+    expect(game.moves).toHaveLength(2);
+    const restored = startGame();
+    expect(restored.moves).toHaveLength(5);
+    expect(restored.botMove).toBeUndefined();
+    expect(restored.canEndTurn()).toBe(true);
+  });
+
+  it("reveals a bot victory only after the capture plays", async () => {
+    const game = startGame(["a8a7xb1"]);
+    const sending = game.endTurn();
+    await jest.advanceTimersByTimeAsync(1550);
+    await sending;
+    expect(game.gameover).toBeUndefined();
+    expect(game.canEndTurn()).toBe(false);
+    await jest.advanceTimersByTimeAsync(1);
+    expect(game.gameover?.winner).toBe("BLUE");
+    expect(game.moves).toHaveLength(2);
   });
 
   it("shares the search budget across partial replies", async () => {
@@ -112,7 +217,7 @@ describe("Gen 3 bot integration", () => {
       .mockResolvedValueOnce(answer(["b8b7", "c8c7"]));
     bot = new BotMultiplayer(fakeEngine(), "test", undefined, { play, dispose: jest.fn() });
     bot.onTurnPlayed(jest.fn());
-    await bot.sendTurn(human);
+    await sendAndWait();
     expect(play).toHaveBeenNthCalledWith(2, expect.any(String), expect.objectContaining({ timeMs: 100 }));
     expect(bot.loadGameTurns("test")).toHaveLength(2);
   });
@@ -127,7 +232,7 @@ describe("Gen 3 bot integration", () => {
     });
     const delivered = jest.fn();
     bot.onTurnPlayed(delivered);
-    await bot.sendTurn(human);
+    await sendAndWait();
     expect(play).toHaveBeenCalledTimes(1);
     expect(delivered).not.toHaveBeenCalled();
     jest.runOnlyPendingTimers();
@@ -151,7 +256,7 @@ describe("Gen 3 bot integration", () => {
     bot.onTurnPlayed(jest.fn());
     await expect(bot.sendTurn(human)).rejects.toThrow("Worker unavailable");
     expect(localStorage.getItem("bot_game_history")).toBeNull();
-    await bot.sendTurn(human);
+    await sendAndWait();
     expect(play).toHaveBeenCalledTimes(2);
     const history = JSON.parse(localStorage.getItem("bot_game_history")!);
     expect(history.games).toHaveLength(1);
@@ -167,7 +272,7 @@ describe("Gen 3 bot integration", () => {
     });
     const delivered = jest.fn();
     bot.onTurnPlayed(delivered);
-    await bot.sendTurn(human);
+    await sendAndWait();
     jest.runOnlyPendingTimers();
     const reply = delivered.mock.calls[0][0] as Turn;
     expect(reply.moves).toHaveLength(1);
@@ -213,7 +318,7 @@ describe("Gen 3 bot integration", () => {
     });
     const delivered = jest.fn();
     bot.onTurnPlayed(delivered);
-    await bot.sendTurn(human);
+    await sendAndWait();
     bot.dispose();
     jest.runOnlyPendingTimers();
     expect(delivered).not.toHaveBeenCalled();

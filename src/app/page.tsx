@@ -1,5 +1,6 @@
 "use client";
 
+import { config } from "@/lib/config";
 import { useRouter } from "next/navigation";
 import Button from "./live/ButtonV2";
 import { PlayOnlineButton } from "./live/PlayOnlineButton";
@@ -38,15 +39,15 @@ function App() {
         <Header />
         {/* <LatestMessage /> */}
 
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-2 gap-[1px]">
+        <div className={`grid grid-cols-1 gap-[1px] ${config.useClerk ? "lg:grid-cols-2" : "mx-auto max-w-2xl"}`}>
           <div className="col-span-1 flex flex-col gap-[1px] bg-white/60 dark:bg-card/95 rounded">
             <div className="flex flex-col gap-2 p-4 border-black">
               <div className="flex items-center gap-2 font-bold text-lg">
                 Play a game
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 place-items-center">
-                <PlayDailyButton />
-                <PlayOnlineButton />
+                {config.useClerk && <PlayDailyButton />}
+                {config.useClerk && <PlayOnlineButton />}
                 <PlayBotButton />
                 <Button onClick={playLocal}>👨‍💻 Pass n&apos; Play</Button>
                 <Button onClick={startTutorial}>🙋‍♂️ Learn to Play</Button>
@@ -75,21 +76,25 @@ function App() {
             <div className="p-4 flex flex-col gap-2">
               <Learn />
             </div>
-            <div className="p-4 flex flex-col gap-2">
-              <CorrespondenceView />
-            </div>
+            {config.useClerk && (
+              <div className="p-4 flex flex-col gap-2">
+                <CorrespondenceView />
+              </div>
+            )}
             <div className="p-4 flex flex-col gap-2 flex-1"></div>
           </div>
 
-          <div className="col-span-1 flex flex-col gap-[1px] bg-white/60 dark:bg-card/95 rounded">
-            <GHQNight />
-            <div className="p-4">
-              <PlayersTab />
+          {config.useClerk && (
+            <div className="col-span-1 flex flex-col gap-[1px] bg-white/60 dark:bg-card/95 rounded">
+              <GHQNight />
+              <div className="p-4">
+                <PlayersTab />
+              </div>
+              <div className="p-4 flex-1">
+                <LiveGamesList />
+              </div>
             </div>
-            <div className="p-4 flex-1">
-              <LiveGamesList />
-            </div>
-          </div>
+          )}
         </div>
       </div>
     </>

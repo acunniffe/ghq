@@ -49,6 +49,8 @@ export default function Sidebar({
     [game.turn]
   );
   const currentPlayer = useMemo(() => game.currentPlayer(), [game.turn]);
+  const thinking = !!game.botProfile && game.isSendingTurn;
+  const botTurn = !!game.botProfile && (thinking || currentPlayerTurn === "BLUE");
   const movesLeft = useMemo(
     () => 3 - game.numMovesThisTurn(),
     [game.moves, game.turn]
@@ -91,7 +93,7 @@ export default function Sidebar({
             {gameover.status === "DRAW" ? (
               "Draw!"
             ) : (
-              <>{gameover.winner === "RED" ? "Red" : "Blue"} Won!</>
+              <>{gameover.winner === "RED" ? "Red" : game.botProfile?.name ?? "Blue"} Won!</>
             )}
           </h2>
           <div className="text-center text-foreground text-sm">
@@ -108,20 +110,21 @@ export default function Sidebar({
         <div className="text-center flex items-center flex-col justify-center flex-1">
           <div
             className={classNames(
-              game.currentPlayer() === "RED" ? "text-red-500" : "text-blue-500",
+              !botTurn && currentPlayer === "RED" ? "text-red-500" : "text-blue-500",
               "flex items-center gap-1"
             )}
           >
             <div className="flex items-center gap-1 font-semibold">
-              <Swords className="w-5 h-5" /> {game.turn}{" "}
+              <Swords className="w-5 h-5" /> {thinking ? game.turn + 1 : game.turn}{" "}
             </div>
             <div>
-              {currentPlayer === currentPlayerTurn ? "Your" : "Their"} Turn
+              {botTurn && game.botProfile
+                ? `${game.botProfile.surname}’s Turn`
+                : currentPlayer === currentPlayerTurn ? "Your Turn" : "Their Turn"}
             </div>
           </div>
           <div className="text-muted-foreground flex gap-1 justify-center items-center font-medium">
-            {movesLeft} remaining move
-            {movesLeft !== 1 ? "s" : ""}{" "}
+            {thinking ? "Thinking…" : `${movesLeft} remaining move${movesLeft === 1 ? "" : "s"}`}
           </div>
           <div className="flex gap-1 justify-center items-center mt-2">
             {currentPlayer === currentPlayerTurn || !game.isOnline ? (
@@ -133,7 +136,9 @@ export default function Sidebar({
                     draw={(offer: boolean) => moves.OfferDraw(offer)}
                   />
                 )} */}
-                <ResignButton resign={() => game.resign()} />
+                {(!game.botProfile || (game.isMyTurn() && !game.isSendingTurn)) && (
+                  <ResignButton resign={() => game.resign()} />
+                )}
                 <ShareGameDialog game={game} />
                 <SettingsMenu onLoad={onLoad} settings={settings} setSettings={setSettings} />
               </>

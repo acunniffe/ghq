@@ -175,8 +175,7 @@ export function HistoryLog({
             {gameover.status === "DRAW" && "Game ended in a draw"}
             {gameover.winner && (
               <>
-                {gameover.winner.charAt(0).toUpperCase() +
-                  gameover.winner.slice(1).toLowerCase()}{" "}
+                {gameover.winner === "RED" ? "Red" : game.botProfile?.name ?? "Blue"}{" "}
                 won!
               </>
             )}

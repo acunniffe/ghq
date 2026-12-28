@@ -40,7 +40,7 @@ export default function PlayArea({
   const [viewPlayerPref, setViewPlayerPref] = useState<Player>("RED");
   const currentPlayerTurn = useMemo(
     () => game.currentPlayerTurn(),
-    [game.turn]
+    [game, game.turn]
   );
   const { isReplayMode, isTutorial, isPassAndPlayMode, playerId } = game;
   const { measureRef, squareSize, pieceSize } = useBoardDimensions(isTutorial);
@@ -74,7 +74,7 @@ export default function PlayArea({
 
   const possibleAllowedMoves = useMemo(
     () => game.getAllowedMoves(),
-    [game.moves, game.turn]
+    [game, game.moves, game.turn, game.isSendingTurn]
   );
 
   const { animatedBoard, mostRecentMove, replay } = useBoard({
@@ -175,7 +175,7 @@ export default function PlayArea({
           cancel={() => setUserActionState({})}
           replay={() => replay()}
           togglePOV={() =>
-            setOverridePOV((pov) => (pov === "RED" ? "BLUE" : "RED"))
+            setOverridePOV(getOpponent(viewPlayerPref))
           }
         />
       </div>

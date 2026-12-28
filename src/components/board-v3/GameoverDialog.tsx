@@ -6,6 +6,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import BotIdentity from "./BotIdentity";
 import HomeButton from "./HomeButton";
 import ShareGameDialog from "./ShareGameDialog";
 import { GameClient, gameoverReason, Player } from "@/game/engine-v2";
@@ -43,9 +44,9 @@ export default function GameoverDialog({
       gameover?.winner
         ? gameover.winner === "RED"
           ? redUser?.username ?? "Red"
-          : blueUser?.username ?? "Blue"
+          : game.botProfile?.name ?? blueUser?.username ?? "Blue"
         : undefined,
-    [gameover, redUser, blueUser]
+    [gameover, redUser, blueUser, game.botProfile]
   );
 
   useEffect(() => {
@@ -67,7 +68,9 @@ export default function GameoverDialog({
               <div className="text-muted-foreground text-xs font-medium">vs.</div>
               <div className="flex justify-center sm:justify-start w-full">
                 <div className="bg-blue-500/10 border border-blue-500 rounded-lg px-2 py-1">
-                  {blueUser ? <Username user={blueUser} /> : "Blue"}
+                  {game.botProfile ? (
+                    <BotIdentity bot={game.botProfile} />
+                  ) : blueUser ? <Username user={blueUser} /> : "Blue"}
                 </div>
               </div>
             </div>

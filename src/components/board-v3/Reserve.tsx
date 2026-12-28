@@ -2,6 +2,7 @@
 
 import { Player, ReserveFleet } from "@/game/engine";
 
+import BotIdentity from "./BotIdentity";
 import MoveCounter from "../../game/MoveCounter";
 import { ChatMessage } from "boardgame.io";
 import { UserActionState } from "./state";
@@ -49,7 +50,8 @@ export default function Reserve({
   squareSize: number;
   position: "top" | "bottom";
 }) {
-  const { usersOnline } = useMatchmaking();
+  const thinking = !!game.botProfile && game.isSendingTurn;
+  const active = !game.gameover && (thinking ? player === "BLUE" : currentPlayerTurn === player);
   const playerIndex = player === "RED" ? 0 : 1;
   const defaultUsername = `Player ${playerIndex + 1}`;
   const userId = player === "RED" ? match?.player0UserId : match?.player1UserId;
@@ -57,13 +59,6 @@ export default function Reserve({
     () => users.find((u) => u.id === userId),
     [users, userId]
   );
-
-  // NB(tyler): This just shows whether the user is on the site at all, not whether they're in this particular game.
-  // We should improve this in the future.
-  const isConnected = useMemo(() => {
-    const onlineUser = usersOnline?.users.find((u) => u.id === user?.id);
-    return onlineUser?.status && onlineUser.status !== "offline";
-  }, [usersOnline, user]);
 
   if (game.isTutorial) {
     return (
@@ -96,8 +91,10 @@ export default function Reserve({
         <div className="game-player-info flex justify-between gap-1 w-full">
           <div className="game-player-name flex gap-2 items-center flex-1">
             <LatestChatMessage player={player} chatMessages={chatMessages} />
-            {game.isOnline && <ConnectionStatus isConnected={!!isConnected} />}
-            {user ? (
+            {game.isOnline && <ConnectionStatus user={user} />}
+            {player === "BLUE" && game.botProfile ? (
+              <BotIdentity bot={game.botProfile} thinking={game.isSendingTurn} />
+            ) : user ? (
               <Username user={user} includeElo />
             ) : (
               <div>{defaultUsername}</div>
@@ -105,14 +102,12 @@ export default function Reserve({
           </div>
           <div className="flex gap-2 justify-center items-center">
             <MoveCounter
-              numMoves={game.numMovesThisTurn()}
-              active={currentPlayerTurn === player && !game.gameover}
+              numMoves={thinking ? 0 : game.numMovesThisTurn()}
+              active={active}
             />
-            <CountdownTimer
-              active={currentPlayerTurn === player && !game.gameover}
-              player={player}
-              game={game}
-            />
+            {(!game.botProfile || !!game.timeControl?.time) && (
+              <CountdownTimer active={active} player={player} game={game} />
+            )}
           </div>
         </div>
         <div className="game-player-reserves flex gap-3 md:gap-5 items-center">
@@ -122,6 +117,8 @@ export default function Reserve({
             selectable={
               player === currentPlayerTurn &&
               player === currentPlayer &&
+              !game.isSendingTurn &&
+              !game.gameover &&
               !game.hasMoveLimitReached()
             }
             selectedKind={
@@ -142,7 +139,10 @@ export default function Reserve({
   );
 }
 
-function ConnectionStatus({ isConnected }: { isConnected: boolean }) {
+function ConnectionStatus({ user }: { user?: User }) {
+  const { usersOnline } = useMatchmaking();
+  const onlineUser = usersOnline?.users.find((u) => u.id === user?.id);
+  const isConnected = onlineUser?.status && onlineUser.status !== "offline";
   return (
     <HoverCard>
       <HoverCardTrigger

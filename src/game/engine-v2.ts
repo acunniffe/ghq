@@ -31,6 +31,7 @@ import { printWelcome } from "@/lib/console";
 import { createPGN, pgnToTurns, resignationTurn } from "./pgn";
 import { TimeControl } from "./constants";
 import { Multiplayer } from "./engine-v2-multiplayer";
+import { BOT_DIFFICULTIES, BotDifficulty, BotProfile } from "./bot-difficulty";
 
 export type Player = "RED" | "BLUE";
 
@@ -542,6 +543,7 @@ export interface GameClientOptions {
   id?: string;
   gameStartTimeMs?: number;
   bot?: boolean;
+  botDifficulty?: BotDifficulty;
   isOnline?: boolean;
 }
 
@@ -582,6 +584,8 @@ export class GameClient {
   // Multiplayer
   private multiplayer?: Multiplayer;
   public isSendingTurn: boolean;
+  public readonly botProfile?: BotProfile;
+  public botMove?: { board: Board; move: AllowedMove };
   public isOnline: boolean;
 
   private listeners: Set<() => void> = new Set();
@@ -604,6 +608,7 @@ export class GameClient {
     playerId,
     gameStartTimeMs,
     bot,
+    botDifficulty,
     isOnline,
   }: GameClientOptions) {
     if (!engine) {
@@ -636,6 +641,7 @@ export class GameClient {
     this.lastTurnCaptures = [];
     this.movePieces = [];
     this.isSendingTurn = false;
+    if (bot) this.botProfile = BOT_DIFFICULTIES[botDifficulty ?? "medium"];
     this.shouldCheckGameoverOnEndTurn = bot ?? isPassAndPlayMode ?? false;
     this.isOnline = isOnline ?? false;
     for (const turn of initialTurns ?? []) {
@@ -664,7 +670,18 @@ export class GameClient {
         return;
       }
 
-      this.pushTurn(turn);
+      if (this.botMove) {
+        // The moves have already been applied one by one. Only now expose
+        // the result or hand control back to the human.
+        this.botMove = undefined;
+        this.completeTurn(turn);
+      } else {
+        this.pushTurn(turn);
+      }
+    }, (turnNumber, move) => {
+      if (turnNumber !== this.turn || this.gameover) return;
+      this.botMove = { board: this.getV1Board(), move };
+      this.push(move);
     });
 
     this.multiplayer.initGame();
@@ -707,6 +724,7 @@ export class GameClient {
   }
 
   isMyTurn(): boolean {
+    if (this.botProfile && (this.botMove || this.isSendingTurn)) return false;
     return this.currentPlayer() === this.currentPlayerTurn();
   }
 
@@ -913,7 +931,7 @@ export class GameClient {
   }
 
   async endTurn() {
-    if (this.isSendingTurn) return;
+    if (this.isSendingTurn || (this.botProfile && (!this.isMyTurn() || this.gameover))) return;
     // Capturing HQ may finish the game before action three. Preserve that
     // terminal action as the end of the turn instead of appending a Skip.
     if (!this.needsTurnConfirmation && !this.board().outcome()) {
@@ -930,10 +948,12 @@ export class GameClient {
       this.notify();
       try {
         await this.multiplayer.sendTurn(turn);
-      } finally {
+      } catch (error) {
         this.isSendingTurn = false;
         this.notify();
+        throw error;
       }
+      this.isSendingTurn = false;
     }
 
     // In local and bot play, check for gameover on end turn.
@@ -951,16 +971,19 @@ export class GameClient {
   }
 
   pushTurn(turn: Turn) {
+    for (const move of turn.moves) {
+      this.push(move);
+    }
+    this.completeTurn(turn);
+  }
+
+  private completeTurn(turn: Turn) {
     if (turn.status) {
       this.gameover = {
         status: turn.winner ? "WIN" : "DRAW",
         winner: turn.winner,
         reason: turn.status,
       };
-    }
-
-    for (const move of turn.moves) {
-      this.push(move);
     }
 
     const storedTurn = this.getTurn();

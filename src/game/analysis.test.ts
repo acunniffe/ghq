@@ -120,3 +120,26 @@ it("sends a new play request for repeated positions and cancels pending play on 
   await expect(again).rejects.toMatchObject({ name: "AbortError" });
   expect(worker.terminate).toHaveBeenCalledTimes(1);
 });
+
+it("terminates a stalled bot worker and accepts a retry from a fresh worker", async () => {
+  jest.useFakeTimers();
+  const workers = [new FakeWorker(), new FakeWorker()];
+  let index = 0;
+  const client = new BotClient(() => workers[index++] as unknown as Worker);
+  const options = { difficulty: "easy" as const, turn: 2, timeMs: 150 };
+  try {
+    const pending = client.play("position", options);
+    const timeout = expect(pending).rejects.toThrow("took too long");
+    await jest.advanceTimersByTimeAsync(60150);
+    await timeout;
+    expect(workers[0].terminate).toHaveBeenCalledTimes(1);
+
+    const retry = client.play("position", options);
+    const reply = { state: "position", turnMoves: ["skip"], elapsedMs: 10 };
+    workers[1].emit({ id: 2, type: "result", result: reply });
+    await expect(retry).resolves.toEqual(reply);
+  } finally {
+    client.dispose();
+    jest.useRealTimers();
+  }
+});

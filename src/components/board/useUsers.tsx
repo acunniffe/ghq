@@ -8,6 +8,8 @@ export function useUsers({ G }: { G: GHQState }) {
   const [userIds, setUserIds] = useState<string[]>([]);
 
   useEffect(() => {
+    // Tutorial seats contain placeholder names, not account IDs.
+    if (G.isTutorial) return;
     const newUserIds = [G.userIds["0"], G.userIds["1"]];
     if (newUserIds[0] === null || newUserIds[1] === null) {
       return;
@@ -22,7 +24,7 @@ export function useUsers({ G }: { G: GHQState }) {
     }
 
     setUserIds(newUserIds);
-  }, [G.userIds]);
+  }, [G.isTutorial, G.userIds]);
 
   useEffect(() => {
     if (userIds.length !== 2) {

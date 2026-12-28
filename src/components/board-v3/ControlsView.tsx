@@ -7,7 +7,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import useControls from "./Controls";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import { GameClient, Player } from "@/game/engine-v2";
 import { SeekFunc } from "./useSeek";
@@ -31,10 +31,9 @@ export default function ControlsView({
   settings: Settings;
 }) {
   const [justSkipped, setJustSkipped] = useState(false);
-  const canReplay = useMemo(
-    () => game.isMyTurn() && game.turn > 1,
-    [game.turn]
-  );
+  const skipTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(skipTimer.current), []);
+  const canReplay = !game.isSendingTurn && game.isMyTurn() && game.turn > 1;
 
   const doUndo = useCallback(() => {
     if (game.canUndo()) {
@@ -56,15 +55,21 @@ export default function ControlsView({
       try {
         await game.endTurn();
       } catch (error) {
+        setJustSkipped(false);
         if (!(error instanceof Error && error.name === "AbortError")) {
           toast.error(
             "There was a problem sending your turn: " +
               ((error as Error).message || "Unknown")
           );
         }
+        return;
       }
 
-      setTimeout(() => {
+      if (game.botProfile) {
+        setJustSkipped(false);
+        return;
+      }
+      skipTimer.current = setTimeout(() => {
         setJustSkipped(false);
       }, 1000); // NB(tyler): disable skipping for 1 second to prevent accidental skips
     }
@@ -75,7 +80,7 @@ export default function ControlsView({
       replay();
     }
     cancel();
-  }, [replay, cancel]);
+  }, [canReplay, replay, cancel]);
 
   useControls({
     settings,
@@ -94,6 +99,8 @@ export default function ControlsView({
     <>
       <Loader2 className="animate-spin" />
     </>
+  ) : game.botMove ? (
+    "Playing…"
   ) : game.needsTurnConfirmation ? (
     "Confirm"
   ) : game.isMyTurn() &&
